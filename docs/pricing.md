@@ -9,9 +9,9 @@ use the input rate only. If a required rate or token count is missing/TBD, total
 
 | Provider | Model | Input USD / 1M tokens | Output USD / 1M tokens | Source URL | Date checked |
 |---|---|---:|---:|---|---|
-| Gemini | `gemini-3.5-flash-lite` | TBD | TBD | [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing) | 2026-12-02 |
-| Gemini (embedding) | `gemini-embedding-001` | TBD | TBD | [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing) | 2026-12-02 |
-| Anthropic | `claude-haiku-5-5` | TBD | TBD | [Claude pricing](https://platform.claude.com/docs/en/about-claude/pricing) | 2026-12-02 |
+| Gemini | `gemini-3.5-flash-lite` | 0.30 | 2.50 | [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing) | 2026-12-02 |
+| Gemini (embedding) | `gemini-embedding-001` | 0.15 | 0.00 | [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing) | 2026-12-02 |
+| Anthropic | `claude-haiku-5-5` | 0.10 | 0.50 | [Claude pricing](https://platform.claude.com/docs/en/about-claude/pricing) | 2026-12-02 |
 
 Prices are intentionally left TBD because no prices were supplied for this study. The run cost
 includes LLM and embedding costs when rates and reported tokens are available; embedding request

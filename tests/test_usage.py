@@ -1,4 +1,5 @@
 import json
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 
@@ -13,7 +14,7 @@ from doc_agent.services.pricing import attach_costs
 from doc_agent.services.usage import UsageTracker, UsageTrackingLLM
 
 
-def test_tracker_counts_provider_retries_and_marks_unreported_tokens_unknown():
+def test_retried_failure_counts_as_call_and_retry_with_zero_tokens():
     class RetryOnceLLM:
         def __init__(self):
             self.calls = 0
@@ -44,10 +45,68 @@ def test_tracker_counts_provider_retries_and_marks_unreported_tokens_unknown():
     usage = tracker.snapshot()
     assert usage["llm_calls"] == 2
     assert usage["retries"] == 1
-    assert usage["input_tokens"] is None
-    assert usage["output_tokens"] is None
+    assert usage["input_tokens"] == 5
+    assert usage["output_tokens"] == 2
+    assert usage["usage_missing_calls"] == 0
     assert usage["per_node"]["qa"]["llm_calls"] == 2
     assert usage["per_node"]["qa"]["retries"] == 1
+
+
+def test_successful_call_without_usage_makes_total_null_and_is_reported():
+    class Silent:
+        def invoke(self, prompt):
+            from doc_agent.services.usage import record_llm_usage
+
+            record_llm_usage(None, None)
+            return "ok"
+
+    tracker = UsageTracker()
+    with tracker.activate():
+        UsageTrackingLLM(Silent()).invoke("### TASK: summarize_chunk\n---\nx")
+        UsageTrackingLLM(FakeLLM()).invoke("### TASK: summarize_chunk\n---\nx")
+
+    node = tracker.snapshot()["per_node"]["summarize"]
+    assert node["llm_calls"] == 2
+    assert node["input_tokens"] is None
+    assert node["output_tokens"] is None
+    assert node["usage_missing_calls"] == 1
+
+
+def test_worker_threads_with_retries_keep_summarize_tokens():
+    class FlakyLLM:
+        def __init__(self):
+            self.lock = threading.Lock()
+            self.seen = set()
+
+        def invoke(self, prompt):
+            from doc_agent.services.usage import record_llm_usage
+
+            def request():
+                with self.lock:
+                    first = prompt not in self.seen
+                    self.seen.add(prompt)
+                if first:
+                    raise LLMError("rate limit", retryable=True)
+                record_llm_usage(3, 1)
+                return "ok"
+
+            return call_with_retry(
+                request, max_retries=1, what="fake", sleep=lambda _: None, jitter=lambda: 0
+            )
+
+    tracker = UsageTracker()
+    llm = UsageTrackingLLM(FlakyLLM())
+    prompts = [f"### TASK: summarize_chunk\n---\nchunk {i}" for i in range(6)]
+    with tracker.activate(), ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(copy_context().run, llm.invoke, p) for p in prompts]
+        [future.result() for future in futures]
+
+    node = tracker.snapshot()["per_node"]["summarize"]
+    assert node["llm_calls"] == 12
+    assert node["retries"] == 6
+    assert node["input_tokens"] == 18
+    assert node["output_tokens"] == 6
+    assert node["usage_missing_calls"] == 0
 
 
 def test_gemini_sdk_retries_are_disabled_for_tracked_retry_layer(monkeypatch):
