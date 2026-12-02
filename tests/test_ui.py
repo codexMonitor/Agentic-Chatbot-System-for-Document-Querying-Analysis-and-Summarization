@@ -178,6 +178,7 @@ def test_ui_startup_shows_actionable_message_for_client_error(monkeypatch):
         pass
 
     errors = []
+    levels = []
     streamlit = ModuleType("streamlit")
     streamlit.session_state = {}
     streamlit.set_page_config = lambda **kwargs: None
@@ -189,15 +190,35 @@ def test_ui_startup_shows_actionable_message_for_client_error(monkeypatch):
         raise UIClientError("The API refused the connection.")
 
     monkeypatch.setitem(sys.modules, "streamlit", streamlit)
+    monkeypatch.setattr(ui_app, "load_settings", lambda: Settings(log_level="WARNING"))
+    monkeypatch.setattr(ui_app, "configure_logging", levels.append)
     monkeypatch.setattr(ui_app, "create_client", fail_to_create_client)
     with pytest.raises(StopUI):
         ui_app.main()
 
     assert len(errors) == 1
+    assert levels == ["WARNING"]
     assert "Could not connect to the document service" in errors[0]
     assert "The API refused the connection." in errors[0]
     assert "Check that the API is running" in errors[0]
     assert "DOC_AGENT_MODE=embedded" in errors[0]
+
+
+def test_ui_reports_invalid_logging_settings(monkeypatch):
+    class StopUI(Exception):
+        pass
+
+    errors = []
+    streamlit = ModuleType("streamlit")
+    streamlit.set_page_config = lambda **kwargs: None
+    streamlit.title = lambda title: None
+    streamlit.error = errors.append
+    streamlit.stop = lambda: (_ for _ in ()).throw(StopUI())
+    monkeypatch.setitem(sys.modules, "streamlit", streamlit)
+    monkeypatch.setattr(ui_app, "load_settings", lambda: Settings(log_level="invalid"))
+    with pytest.raises(StopUI):
+        ui_app.main()
+    assert "DOC_AGENT_LOG_LEVEL" in errors[0]
 
 
 def test_embedded_ui_starts_with_fake_services(tmp_path, monkeypatch):

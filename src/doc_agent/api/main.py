@@ -24,6 +24,7 @@ from doc_agent.app_service import (
     UnsupportedDocumentTypeError,
 )
 from doc_agent.config import Settings, load_settings
+from doc_agent.logging_config import configure_logging
 from doc_agent.services import Services, build_services
 
 
@@ -33,8 +34,9 @@ def create_app(services: Services | None = None, settings: Settings | None = Non
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+        active_settings = settings if settings is not None else load_settings()
+        configure_logging(active_settings.log_level)
         if app.state.doc_agent is None:
-            active_settings = load_settings()
             app.state.doc_agent = DocAgentApp(build_services(active_settings), active_settings)
         try:
             yield

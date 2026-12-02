@@ -1,3 +1,4 @@
+import logging
 from io import BytesIO
 
 import pytest
@@ -11,6 +12,13 @@ from doc_agent.services.llm import FakeLLM
 from doc_agent.services.vectorstore import InMemoryVectorStore
 
 _DOCUMENT_TEXT = b"Scrum organizes work into sprints."
+
+
+def test_api_configures_logging_from_settings(tmp_path):
+    settings = Settings(checkpoint_db=str(tmp_path / "checkpoints.sqlite"), log_level="ERROR")
+    services = Services(llm=FakeLLM(), store=InMemoryVectorStore())
+    with TestClient(create_app(services, settings)):
+        assert logging.getLogger("doc_agent").level == logging.ERROR
 
 
 def _client(tmp_path, *, llm=None, store=None):

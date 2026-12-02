@@ -13,23 +13,14 @@ from doc_agent.services.container import (
     select_chat_settings,
 )
 from doc_agent.services.errors import (
+    DocumentTooLargeError,
     ProviderAccessError,
+    ProviderRequestError,
+    UnsupportedDocumentTypeError,
     ensure_request_deadline,
     request_deadline,
 )
 from doc_agent.services.ingestion import LOADERS, ingest_file, unsupported_type_message
-
-
-class UnsupportedDocumentTypeError(ValueError):
-    pass
-
-
-class DocumentTooLargeError(ValueError):
-    pass
-
-
-class ProviderRequestError(Exception):
-    """A provider needs attention before the user can retry."""
 
 
 class _DeadlineAwareLLM:

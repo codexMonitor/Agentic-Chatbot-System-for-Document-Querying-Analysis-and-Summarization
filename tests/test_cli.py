@@ -45,6 +45,12 @@ def test_qa_answer_prints_sources(monkeypatch, capsys, tmp_path):
     assert "Sources:\n[1] notes.txt#0" in out
 
 
+def test_cli_honors_warning_log_level(monkeypatch, capsys, tmp_path):
+    monkeypatch.setenv("DOC_AGENT_LOG_LEVEL", "WARNING")
+    run_cli(monkeypatch, capsys, [str(make_doc(tmp_path))], ["What is Scrum?", "quit"])
+    assert "duration_ms" not in capsys.readouterr().err
+
+
 def test_no_sources_block_when_nothing_found(monkeypatch, capsys, tmp_path):
     _, out = run_cli(monkeypatch, capsys, [str(make_doc(tmp_path))], ["xylophone", "quit"])
     assert "couldn't find" in out

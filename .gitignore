@@ -14,3 +14,4 @@ eval/docs/
 .env.*
 !.env.example
 docs/SYSTEM_GUIDE.md
+.mypy_cache/

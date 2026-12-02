@@ -116,9 +116,9 @@ def test_cli_verbose_prints_timings_to_stderr(offline_cli, capsys):
     assert "node=qa duration_ms=" in err
 
 
-def test_cli_is_quiet_by_default(offline_cli, capsys):
+def test_cli_logs_timings_at_default_info_level(offline_cli, capsys):
     offline_cli(lines=["What is Scrum?", "quit"])
-    assert "duration_ms" not in capsys.readouterr().err
+    assert "node=router duration_ms=" in capsys.readouterr().err
 
 
 def test_cli_default_thread_is_cli(offline_cli, tmp_path):

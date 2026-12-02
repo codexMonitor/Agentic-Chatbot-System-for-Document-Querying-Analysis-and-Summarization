@@ -11,6 +11,7 @@ DEFAULT_MAX_TABLE_CELLS = 200_000
 
 @dataclass(frozen=True)
 class Settings:
+    log_level: str = "INFO"
     llm_provider: str = "fake"
     llm_model: str = ""
     anthropic_model: str = "claude-haiku-5-5"
@@ -59,6 +60,7 @@ def load_settings() -> Settings:
     if include_hidden_sheets not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
         raise ValueError("DOC_AGENT_INCLUDE_HIDDEN_SHEETS must be a boolean")
     return Settings(
+        log_level=env.get("DOC_AGENT_LOG_LEVEL", defaults.log_level),
         llm_provider=env.get("DOC_AGENT_LLM_PROVIDER", defaults.llm_provider),
         llm_model=env.get("DOC_AGENT_LLM_MODEL", defaults.llm_model),
         anthropic_model=env.get("DOC_AGENT_ANTHROPIC_MODEL", defaults.anthropic_model),

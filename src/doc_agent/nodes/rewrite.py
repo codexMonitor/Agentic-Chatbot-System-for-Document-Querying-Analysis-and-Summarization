@@ -35,7 +35,9 @@ def make_rewrite(llm: LLMService, history_turns: int = 4):
         try:
             raw = llm.invoke(REWRITE.format(conversation=conversation, question=question))
         except LLMError as error:
-            logger.warning("rewrite: LLM unavailable (%s), using the original question", error)
+            logger.warning(
+                "rewrite: LLM unavailable (%s), using the original question", type(error).__name__
+            )
             return {"standalone_question": question}
         standalone = raw.strip() or question
         logger.info("rewrite: changed=%s", standalone != question)

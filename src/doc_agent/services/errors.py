@@ -73,6 +73,22 @@ class IndexMismatchError(Exception):
     """The stored vectors were built with a different embedding model than the configured one."""
 
 
+class UnsupportedDocumentTypeError(ValueError):
+    """The uploaded document type is not supported."""
+
+
+class DocumentTooLargeError(ValueError):
+    """The uploaded document exceeds the configured size limit."""
+
+
+class ProviderRequestError(Exception):
+    """A provider needs attention before the user can retry."""
+
+
+class UIClientError(Exception):
+    """A user-facing error from the document service."""
+
+
 @contextmanager
 def request_deadline(chat_timeout_s: float, summarize_timeout_s: float):
     started_at = _monotonic()
