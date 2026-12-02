@@ -80,6 +80,7 @@ def test_runner_writes_offline_metrics_and_null_judge_scores(tmp_path, monkeypat
         "dataset_rows": 3,
         "run": 2,
         "skipped": 1,
+        "skipped_chunks": 0,
         "llm_calls_expected": 4,
         "llm_calls_actual": 4,
     }
@@ -99,6 +100,7 @@ def test_runner_writes_offline_metrics_and_null_judge_scores(tmp_path, monkeypat
         "summarize_workers": 2,
         "min_chunk_chars": 0,
         "summarize_sample_ratio": 1.0,
+        "summarize_skip_references": False,
         "k": 2,
         "provider": "fake",
         "model": "",
@@ -188,6 +190,42 @@ def test_runner_group_size_and_sample_ratio_change_fake_call_counts(tmp_path, mo
     assert large_chunks["counts"]["llm_calls_actual"] < group_eight["counts"]["llm_calls_actual"]
     assert group_eight["settings"]["summarize_chunk_size"] == 20
     assert half_sample["settings"]["summarize_sample_ratio"] == 0.5
+
+
+def test_runner_skip_references_flag_drops_back_matter_and_reports_count(tmp_path, monkeypatch):
+    dataset, docs = _make_offline_inputs(tmp_path, monkeypatch)
+    rows = [json.loads(line) for line in dataset.read_text(encoding="utf-8").splitlines()]
+    summary_row = next(row for row in rows if row["expected_intent"] == "summarize")
+    dataset.write_text(json.dumps(summary_row) + "\n", encoding="utf-8")
+    body = "".join(f"Body paragraph {i} about beams and plasma physics results. " for i in range(8))
+    entries = "".join(
+        f"[{i}] A. Author, Journal {i}, doi:10.1000/abc{i} https://example.org/{i}\n"
+        for i in range(1, 30)
+    )
+    (docs / "notes.txt").write_text(f"{body}\nReferences\n{entries}", encoding="utf-8")
+
+    def run(name, *flags):
+        out = tmp_path / f"{name}.json"
+        main(
+            [
+                "--dataset", str(dataset), "--docs", str(docs), "--include-summarize",
+                "--summarize-chunk-size", "200", "--chunk-overlap", "20", "--out", str(out),
+                *flags,
+            ]
+        )
+        return json.loads(out.read_text(encoding="utf-8"))
+
+    full = run("full")
+    trimmed = run("trimmed", "--summarize-skip-references")
+
+    assert full["counts"]["skipped_chunks"] == 0
+    assert full["settings"]["summarize_skip_references"] is False
+    skipped = trimmed["counts"]["skipped_chunks"]
+    assert skipped > 0
+    assert trimmed["usage"]["skipped_chunks"] == skipped
+    assert trimmed["settings"]["summarize_skip_references"] is True
+    assert trimmed["counts"]["llm_calls_actual"] < full["counts"]["llm_calls_actual"]
+    assert trimmed["counts"]["llm_calls_actual"] == trimmed["counts"]["llm_calls_expected"]
 
 
 def test_judge_flag_keeps_scores_null_when_only_fake_provider_is_configured(

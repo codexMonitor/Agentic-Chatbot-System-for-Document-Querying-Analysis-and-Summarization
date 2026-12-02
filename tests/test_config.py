@@ -27,6 +27,7 @@ ENV_VARS = [
     "DOC_AGENT_SUMMARIZE_CHUNK_SIZE",
     "DOC_AGENT_MIN_CHUNK_CHARS",
     "DOC_AGENT_SUMMARIZE_SAMPLE_RATIO",
+    "DOC_AGENT_SUMMARIZE_SKIP_REFERENCES",
     "DOC_AGENT_REWRITE_HISTORY_TURNS",
     "DOC_AGENT_MODE",
     "DOC_AGENT_API_URL",
@@ -46,6 +47,18 @@ def clean_env(monkeypatch, tmp_path):
 def test_defaults():
     settings = load_settings()
     assert settings == Settings()
+    assert settings.log_level == "INFO"
+    assert settings.llm_provider == "fake"
+    assert settings.llm_model == ""
+    assert settings.anthropic_model == "claude-haiku-5-5"
+    assert settings.embedding_provider == "fake"
+    assert settings.embedding_model == ""
+    assert settings.vector_store == "memory"
+    assert settings.checkpoint_db == ""
+    assert settings.chunk_size == 500
+    assert settings.chunk_overlap == 50
+    assert settings.retrieval_k == 4
+    assert settings.summarize_skip_references is False
     assert settings.persist_dir == ".doc_agent_data"
     assert settings.max_upload_mb == 20
     assert settings.max_table_rows == 20_000
@@ -124,6 +137,16 @@ def test_ui_timeout_default_exceeds_custom_summarize_timeout(monkeypatch):
 def test_dotenv_file_is_picked_up(tmp_path):
     (tmp_path / ".env").write_text("DOC_AGENT_LLM_MODEL=from-dotenv\n", encoding="utf-8")
     assert load_settings().llm_model == "from-dotenv"
+
+
+def test_summarize_skip_references_setting_parses_and_rejects_invalid(monkeypatch):
+    monkeypatch.setenv("DOC_AGENT_SUMMARIZE_SKIP_REFERENCES", "true")
+    assert load_settings().summarize_skip_references is True
+    monkeypatch.setenv("DOC_AGENT_SUMMARIZE_SKIP_REFERENCES", "0")
+    assert load_settings().summarize_skip_references is False
+    monkeypatch.setenv("DOC_AGENT_SUMMARIZE_SKIP_REFERENCES", "maybe")
+    with pytest.raises(ValueError, match="DOC_AGENT_SUMMARIZE_SKIP_REFERENCES"):
+        load_settings()
 
 
 def test_hidden_sheet_setting_rejects_invalid_boolean(monkeypatch):
