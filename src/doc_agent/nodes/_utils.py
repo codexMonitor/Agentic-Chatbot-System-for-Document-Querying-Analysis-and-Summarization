@@ -5,7 +5,7 @@ from collections.abc import Callable
 
 from langchain_core.messages import AIMessage
 
-from doc_agent.services.base import Chunk
+from doc_agent.services.base import Chunk, LLMService
 from doc_agent.services.errors import LLMError, RequestDeadlineExceeded
 from doc_agent.state import AgentState
 
@@ -94,6 +94,15 @@ def format_context(chunks: list[Chunk]) -> str:
         f"[{i}] ({chunk.source}#{chunk.position}) {chunk.text}"
         for i, chunk in enumerate(chunks, start=1)
     )
+
+
+def answer_with_sources(
+    llm: LLMService, prompt: str, question: str, chunks: list[Chunk], node: str
+) -> dict:
+    """Generate an answer and attach the numbered sources used in its prompt."""
+    answer = llm.invoke(prompt.format(context=format_context(chunks), question=question))
+    warn_invalid_citations(answer, len(chunks), node)
+    return reply(answer, context=chunks, sources=source_refs(chunks))
 
 
 def source_refs(chunks: list[Chunk]) -> list[dict]:
