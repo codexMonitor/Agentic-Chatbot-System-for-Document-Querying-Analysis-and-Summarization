@@ -5,6 +5,8 @@ from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 from typing import Any, TypeVar
 
+from doc_agent.nodes._backmatter import drop_back_matter
+from doc_agent.nodes._cleanup import clean_summary
 from doc_agent.nodes._utils import guard_llm_errors, reply
 from doc_agent.prompts import SUMMARIZE_CHUNK, SUMMARIZE_REDUCE
 from doc_agent.services.base import Chunk, LLMService, VectorStore
@@ -51,6 +53,7 @@ def make_summarize(
     group_size: int = 8,
     min_chunk_chars: int = 0,
     sample_ratio: float = 1.0,
+    skip_references: bool = False,
 ) -> Callable[[AgentState], dict[str, Any]]:
     """Create a node that summarizes eligible chunks and reduces their partial summaries."""
     if workers < 1:
@@ -68,12 +71,15 @@ def make_summarize(
         if len(group) == 1:
             return group[0]
         bullets = "\n".join(f"- {summary}" for summary in group)
-        return llm.invoke(SUMMARIZE_REDUCE.format(partials=bullets))
+        return clean_summary(llm.invoke(SUMMARIZE_REDUCE.format(partials=bullets)))
 
     def run(state: AgentState) -> dict:
         chunks = store.all_chunks()
         if not chunks:
             return reply("No documents have been ingested yet.", context=[], sources=[])
+        if skip_references:
+            chunks, skipped = drop_back_matter(chunks)
+            logger.info("summarize: skipped %d back-matter chunks", skipped)
         summary_chunks = select_summary_chunks(chunks, min_chunk_chars, sample_ratio)
         if not summary_chunks:
             return reply(
@@ -82,7 +88,7 @@ def make_summarize(
                 sources=[],
             )
         summaries = _parallel_map(
-            lambda chunk: llm.invoke(SUMMARIZE_CHUNK.format(chunk=chunk.text)),
+            lambda chunk: clean_summary(llm.invoke(SUMMARIZE_CHUNK.format(chunk=chunk.text))),
             summary_chunks,
             workers,
         )

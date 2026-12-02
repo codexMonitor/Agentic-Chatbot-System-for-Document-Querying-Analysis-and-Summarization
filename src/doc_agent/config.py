@@ -39,6 +39,7 @@ class Settings:
     summarize_chunk_size: int | None = None
     min_chunk_chars: int = 0
     summarize_sample_ratio: float = 1.0
+    summarize_skip_references: bool = False
     # Recent messages shown to the follow-up rewrite step; 0 turns rewriting off.
     rewrite_history_turns: int = 4
     ui_mode: str = "embedded"
@@ -78,6 +79,9 @@ def load_settings() -> Settings:
         raise ValueError("DOC_AGENT_MIN_CHUNK_CHARS must not be negative")
     if not 0 < summarize_sample_ratio <= 1:
         raise ValueError("DOC_AGENT_SUMMARIZE_SAMPLE_RATIO must be greater than 0 and at most 1")
+    skip_references = env.get("DOC_AGENT_SUMMARIZE_SKIP_REFERENCES", "false").strip().lower()
+    if skip_references not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
+        raise ValueError("DOC_AGENT_SUMMARIZE_SKIP_REFERENCES must be a boolean")
     return Settings(
         log_level=env.get("DOC_AGENT_LOG_LEVEL", defaults.log_level),
         llm_provider=env.get("DOC_AGENT_LLM_PROVIDER", defaults.llm_provider),
@@ -106,6 +110,7 @@ def load_settings() -> Settings:
         summarize_chunk_size=summarize_chunk_size,
         min_chunk_chars=min_chunk_chars,
         summarize_sample_ratio=summarize_sample_ratio,
+        summarize_skip_references=skip_references in {"true", "1", "yes", "on"},
         rewrite_history_turns=int(
             env.get("DOC_AGENT_REWRITE_HISTORY_TURNS", defaults.rewrite_history_turns)
         ),

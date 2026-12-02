@@ -116,6 +116,51 @@ Expected: seven groups with one singleton carried (6 reduce calls), then one fin
 python -m doc_agent.eval --dataset eval\cost-study-dataset.jsonl --docs $StudyDocs --include-summarize --limit 1 --chunk-overlap 50 --summarize-group-size 8 --summarize-chunk-size 500 --summarize-workers 2 --min-chunk-chars 0 --summarize-sample-ratio 0.5 --out eval\results\cost-sample50.json
 ```
 
+## Follow-up runs after the summary-quality fixes
+
+These two runs use the improved prompts and output clean-up (branch `phase-5/summary-quality`),
+so compare them with each other and with a fresh baseline, not with the older result files.
+Run them after the earlier changes, again pausing 65 seconds between runs.
+
+With `--summarize-skip-references`, the `k` chunks that belong to the trailing bibliography and back
+matter are dropped before summarizing. Count them once (no LLM calls) and put the number in `$Skipped`:
+
+```powershell
+$Skipped = [int](python -c "from pathlib import Path; from doc_agent.services.ingestion import load_file_chunks; from doc_agent.services.base import Chunk; from doc_agent.nodes._backmatter import drop_back_matter; t = load_file_chunks(Path(r'$Paper'), 500, 50); print(drop_back_matter([Chunk(x, 'p', i) for i, x in enumerate(t)])[1])")
+```
+
+The summarizer then sees `n = N - k` chunks (`k = $Skipped`, `N = $N500` = 97 here), and:
+
+```text
+expected LLM calls = 1 router + (N - k) map calls + reduce(N - k, g)
+```
+
+The runner prints `Skipped back-matter chunks: k` and stores it as `counts.skipped_chunks` (and
+`usage.skipped_chunks`) in the result file; its `llm_calls_expected` already uses `N - k`.
+
+### Follow-up 1: group size 16 (new prompts, references kept)
+
+Same as change 1. Expected: `1 + 97 + 6 + 1 = 105` calls.
+
+```powershell
+python -m doc_agent.eval --dataset eval\cost-study-dataset.jsonl --docs $StudyDocs --include-summarize --limit 1 --chunk-overlap 50 --summarize-group-size 16 --summarize-chunk-size 500 --summarize-workers 2 --min-chunk-chars 0 --summarize-sample-ratio 1.0 --out eval\results\cost-group16-v2.json
+Start-Sleep -Seconds 65
+```
+
+### Follow-up 2: group size 16 plus skipping references
+
+Same as follow-up 1 plus `--summarize-skip-references`. Expected: `1 + (97 - k) + reduce(97 - k, 16)`
+calls; with the checked-in PDF `$Skipped` is 21, so `n = 76`, reductions `5 + 1`, and
+`1 + 76 + 5 + 1 = 83` calls. Use your measured `$Skipped` if it differs.
+
+```powershell
+python -m doc_agent.eval --dataset eval\cost-study-dataset.jsonl --docs $StudyDocs --include-summarize --limit 1 --chunk-overlap 50 --summarize-group-size 16 --summarize-chunk-size 500 --summarize-workers 2 --min-chunk-chars 0 --summarize-sample-ratio 1.0 --summarize-skip-references --out eval\results\cost-group16-noref.json
+```
+
+Check that `counts.llm_calls_actual` matches `counts.llm_calls_expected` (before retries), and
+rate both summaries with the sheet below, looking in particular for outlook sentences reported as
+results, leaked instructions, translations and leftover LaTeX.
+
 ## Experiment log and summary-quality ratings
 
 For each run, add exactly one measured row to `docs/experiments.md`. Keep calls/tokens/cost/latency
@@ -129,6 +174,8 @@ from the result JSON; keep cost as `null` while prices are TBD. Rate each summar
 | summarize chunk size 500 → 800 |  |  |  |  |  |
 | skip chunks shorter than 450 chars |  |  |  |  |  |
 | sample ratio 1.0 → 0.5 |  |  |  |  |  |
+| group size 16, new prompts (v2) |  |  |  |  |  |
+| group size 16, new prompts, skip references |  |  |  |  |  |
 
 Use this rating sheet for every saved summary:
 
@@ -139,3 +186,5 @@ Use this rating sheet for every saved summary:
 | summarize chunk size 500 → 800 |  |  |  |  |
 | skip chunks shorter than 450 chars |  |  |  |  |
 | sample ratio 1.0 → 0.5 |  |  |  |  |
+| group size 16, new prompts (v2) |  |  |  |  |
+| group size 16, new prompts, skip references |  |  |  |  |

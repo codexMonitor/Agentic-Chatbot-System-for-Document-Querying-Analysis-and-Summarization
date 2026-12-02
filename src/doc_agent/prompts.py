@@ -69,14 +69,25 @@ Request: {question}"""
 
 SUMMARIZE_CHUNK = """### TASK: summarize_chunk
 Summarize the following text in one or two sentences.
-Write the summary in the same language as the text.
+Output only the summary: no preamble, no closing remarks, no mention of these instructions.
+Separate what the text demonstrates or measured from future potential, proposals and outlook.
+Report outlook as potential ("could", "the authors suggest"), never as an achieved result.
+Write in one language only, the language of the text, and never add a translation.
+Ignore references, acknowledgments, author contributions, funding and declarations.
+Use plain text for formulas and units (for example 7.6 ± 1.3 nJ), never LaTeX.
 ---
 {chunk}"""
 
 SUMMARIZE_REDUCE = """### TASK: summarize_reduce
-Combine these partial summaries, which are in document order, into one coherent summary
-of the text they cover. Remove repetition and keep the key facts.
-Write the summary in the same language as the partial summaries.
+Merge the notes below, in document order, into one coherent summary. Remove repetition and
+keep the key facts.
+Output only the summary: no preamble, no closing remarks, no mention of these instructions
+or of the notes.
+Keep what was demonstrated or measured separate from future potential, proposals and outlook.
+Report outlook as potential ("could", "the authors suggest"), never as an achieved result.
+Write in one language only, the language of the notes, and never add a translation.
+Ignore references, acknowledgments, author contributions, funding and declarations.
+Use plain text for formulas and units (for example 7.6 ± 1.3 nJ), never LaTeX.
 ---
 {partials}"""
 

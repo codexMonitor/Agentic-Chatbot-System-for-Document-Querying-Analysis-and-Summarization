@@ -14,6 +14,7 @@ from typing import Any
 from doc_agent.config import Settings, load_settings
 from doc_agent.eval.metrics import calculate_key_fact_metrics, calculate_metrics
 from doc_agent.graph import build_graph, memory_checkpointer
+from doc_agent.nodes._backmatter import drop_back_matter
 from doc_agent.nodes.summarize import select_summary_chunks
 from doc_agent.services import Services, build_services
 from doc_agent.services.base import Chunk
@@ -225,14 +226,20 @@ def run_evaluation(
         for document in documents
         for position, text in enumerate(document.chunks)
     ]
+    summary_candidates = stored_chunks
+    skipped_chunks = 0
+    if settings.summarize_skip_references:
+        summary_candidates, skipped_chunks = drop_back_matter(stored_chunks)
     n_chunks = len(
         select_summary_chunks(
-            stored_chunks,
+            summary_candidates,
             settings.min_chunk_chars,
             settings.summarize_sample_ratio,
         )
     )
     expected_calls = _expected_llm_calls(run_rows, n_chunks, settings.summarize_group_size)
+    if settings.summarize_skip_references:
+        print_fn(f"Skipped back-matter chunks: {skipped_chunks}")
     print_fn(
         f"Expected LLM calls: {expected_calls} "
         "(estimate; excludes embeddings and optional Ragas judge calls)."
@@ -324,6 +331,7 @@ def run_evaluation(
             "summarize_workers": settings.summarize_workers,
             "min_chunk_chars": settings.min_chunk_chars,
             "summarize_sample_ratio": settings.summarize_sample_ratio,
+            "summarize_skip_references": settings.summarize_skip_references,
             "k": settings.retrieval_k,
             "provider": settings.llm_provider,
             "model": settings.llm_model,
@@ -334,10 +342,11 @@ def run_evaluation(
             "dataset_rows": len(rows),
             "run": len(results),
             "skipped": len(skipped),
+            "skipped_chunks": skipped_chunks,
             "llm_calls_expected": expected_calls,
             "llm_calls_actual": total_usage["llm_calls"],
         },
-        "usage": total_usage,
+        "usage": {**total_usage, "skipped_chunks": skipped_chunks},
         "metrics": metrics,
         "judge": judge_status,
         "results": results,
@@ -468,6 +477,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--summarize-workers", type=_positive_int)
     parser.add_argument("--min-chunk-chars", type=_nonnegative_int)
     parser.add_argument("--summarize-sample-ratio", type=_sample_ratio)
+    parser.add_argument("--summarize-skip-references", action="store_true")
     parser.add_argument("--judge", action="store_true")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args(argv)
@@ -489,6 +499,8 @@ def main(argv: list[str] | None = None) -> int:
         overrides["min_chunk_chars"] = args.min_chunk_chars
     if args.summarize_sample_ratio is not None:
         overrides["summarize_sample_ratio"] = args.summarize_sample_ratio
+    if args.summarize_skip_references:
+        overrides["summarize_skip_references"] = True
     settings = replace(settings, **overrides)
     if settings.chunk_size <= 0 or not 0 <= settings.chunk_overlap < settings.chunk_size:
         parser.error("--chunk-overlap must satisfy 0 <= overlap < chunk-size")

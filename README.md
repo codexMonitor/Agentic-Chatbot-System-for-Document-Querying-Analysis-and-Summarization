@@ -230,7 +230,12 @@ Tune it with `DOC_AGENT_SUMMARIZE_GROUP_SIZE` (default 8), `DOC_AGENT_SUMMARIZE_
 chunks). The chunk-size override controls the stored chunk boundaries used by the summarizer (and
 therefore also affects retrieval chunk boundaries). The sample is deterministic and keeps chunks in
 document order. Runner flags with corresponding names override environment settings for one
-evaluation. See [the cost-study runbook](docs/cost-study-runbook.md) for controlled experiments and
+evaluation. `DOC_AGENT_SUMMARIZE_SKIP_REFERENCES` (default `false`, runner flag
+`--summarize-skip-references`) drops the trailing bibliography and back matter before summarizing:
+from the last "References", "Bibliography", "Tài liệu tham khảo", "Acknowledgments" or "Extended
+Data" heading to the end of a document, and only when that tail looks like reference entries
+(several `[n]` markers, DOIs or URLs), so a body paragraph that mentions "references" is never cut.
+The number of skipped chunks is logged and the runner reports it as `skipped_chunks`. See [the cost-study runbook](docs/cost-study-runbook.md) for controlled experiments and
 call-count formulas.
 
 The evaluation runner records calls, retry attempts, response-reported tokens, per-node totals and
