@@ -1,5 +1,6 @@
 import sqlite3
 from pathlib import Path
+from typing import Any
 
 from langchain_core.messages import AIMessage
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -18,6 +19,7 @@ from doc_agent.nodes.router import make_router
 from doc_agent.nodes.summarize import make_summarize
 from doc_agent.services.base import Chunk
 from doc_agent.services.container import Services
+from doc_agent.services.usage import UsageTrackingLLM
 from doc_agent.state import AgentState
 
 
@@ -29,6 +31,7 @@ _DEFAULT_CHECKPOINTER = _DefaultCheckpointer()
 
 
 def route_by_intent(state: AgentState) -> str:
+    """Return the intent selected by the router node."""
     return state["intent"]
 
 
@@ -57,10 +60,12 @@ def build_graph(
     services: Services,
     settings: Settings | None = None,
     checkpointer: BaseCheckpointSaver | None | _DefaultCheckpointer = _DEFAULT_CHECKPOINTER,
-):
+) -> Any:
+    """Wire provider-neutral node factories into the compiled document assistant graph."""
     settings = settings or Settings()
     if checkpointer is _DEFAULT_CHECKPOINTER:
         checkpointer = sqlite_checkpointer(settings.checkpoint_path)
+    llm = UsageTrackingLLM(services.llm)
     graph = StateGraph(AgentState)
 
     def add_node(name: str, run) -> None:
@@ -90,18 +95,20 @@ def build_graph(
 
         graph.add_node(name, timed(name, with_model_metadata))
 
-    add_node("rewrite", make_rewrite(services.llm, history_turns=settings.rewrite_history_turns))
-    add_node("router", make_router(services.llm))
-    add_node("chat", make_chat(services.llm))
-    add_node("qa", make_qa(services.llm, services.store, k=settings.retrieval_k))
-    add_node("analysis", make_analysis(services.llm, services.store, k=settings.retrieval_k * 2))
+    add_node("rewrite", make_rewrite(llm, history_turns=settings.rewrite_history_turns))
+    add_node("router", make_router(llm))
+    add_node("chat", make_chat(llm))
+    add_node("qa", make_qa(llm, services.store, k=settings.retrieval_k))
+    add_node("analysis", make_analysis(llm, services.store, k=settings.retrieval_k * 2))
     add_node(
         "summarize",
         make_summarize(
-            services.llm,
+            llm,
             services.store,
             workers=settings.summarize_workers,
             group_size=settings.summarize_group_size,
+            min_chunk_chars=settings.min_chunk_chars,
+            sample_ratio=settings.summarize_sample_ratio,
         ),
     )
     graph.add_edge(START, "rewrite")

@@ -10,6 +10,7 @@ from doc_agent.config import Settings
 from doc_agent.services._gemini import make_gemini_client
 from doc_agent.services.base import Embedder
 from doc_agent.services.errors import LLMError, call_with_retry, mask_secrets
+from doc_agent.services.usage import embedding_call, record_embedding_usage
 
 _TOKEN_RE = re.compile(r"\w+")
 
@@ -58,7 +59,9 @@ class FakeEmbedder:
         self._dimensions = dimensions
 
     def embed(self, texts: list[str]) -> list[list[float]]:
-        return [self._embed_one(text) for text in texts]
+        """Return deterministic local vectors without claiming provider token usage."""
+        with embedding_call():
+            return [self._embed_one(text) for text in texts]
 
     def _embed_one(self, text: str) -> list[float]:
         vector = [0.0] * self._dimensions
@@ -95,10 +98,14 @@ class GeminiEmbedder:
         )
 
     def embed(self, texts: list[str]) -> list[list[float]]:
+        """Embed texts in provider batches and retain any reported input token counts."""
         vectors: list[list[float]] = []
         for start in range(0, len(texts), self._batch_size):
             batch = texts[start : start + self._batch_size]
-            response = self._traced_embed_content(batch)
+            with embedding_call():
+                response = self._traced_embed_content(batch)
+                usage = _usage_metadata(response) or {}
+                record_embedding_usage(usage.get("input_tokens"))
             embeddings = getattr(response, "embeddings", None) or []
             if len(embeddings) != len(batch):
                 raise LLMError(

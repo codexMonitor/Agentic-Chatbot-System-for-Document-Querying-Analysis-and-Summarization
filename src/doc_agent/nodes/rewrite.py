@@ -1,4 +1,6 @@
 import logging
+from collections.abc import Callable
+from typing import Any
 
 from langchain_core.messages import AIMessage
 
@@ -22,7 +24,9 @@ def _format_turn(message) -> str:
     return f"{role}: {content}"
 
 
-def make_rewrite(llm: LLMService, history_turns: int = 4):
+def make_rewrite(
+    llm: LLMService, history_turns: int = 4
+) -> Callable[[AgentState], dict[str, Any]]:
     """Turn a follow-up such as "how long are they?" into a standalone question."""
 
     def run(state: AgentState) -> dict:

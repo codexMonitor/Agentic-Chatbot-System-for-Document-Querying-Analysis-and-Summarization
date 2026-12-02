@@ -1,5 +1,7 @@
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any
 
 from langchain_core.messages import AIMessage, HumanMessage
 
@@ -21,6 +23,8 @@ from doc_agent.services.errors import (
     request_deadline,
 )
 from doc_agent.services.ingestion import LOADERS, ingest_file, unsupported_type_message
+from doc_agent.services.pricing import attach_costs
+from doc_agent.services.usage import UsageTracker
 
 
 class _DeadlineAwareLLM:
@@ -38,6 +42,8 @@ class _DeadlineAwareLLM:
 
 
 class DocAgentApp:
+    """Application facade for document ingestion, graph chats and conversation storage."""
+
     def __init__(self, services: Services, settings: Settings) -> None:
         if settings.max_upload_mb < 1:
             raise ValueError("max_upload_mb must be at least 1")
@@ -51,9 +57,11 @@ class DocAgentApp:
 
     @property
     def max_upload_bytes(self) -> int:
+        """Return the maximum accepted upload size in bytes."""
         return self._settings.max_upload_mb * 1024 * 1024
 
     def upload_document(self, filename: str, content: bytes) -> dict[str, str | int]:
+        """Validate, chunk and store an uploaded document."""
         source = Path(filename.replace("\\", "/")).name
         if not source or source in {".", ".."}:
             raise ValueError("a filename is required")
@@ -71,7 +79,7 @@ class DocAgentApp:
             chunks = ingest_file(
                 path,
                 self._services.store,
-                self._settings.chunk_size,
+                self._settings.summarize_chunk_size or self._settings.chunk_size,
                 self._settings.chunk_overlap,
                 source=source,
                 max_upload_mb=self._settings.max_upload_mb,
@@ -82,17 +90,21 @@ class DocAgentApp:
         return {"source": source, "chunks": chunks}
 
     def list_documents(self) -> list[str]:
+        """Return the source names currently present in the vector store."""
         return self._services.store.sources()
 
     def delete_document(self, source: str) -> int:
+        """Remove a source and return the number of deleted chunks."""
         return self._services.store.delete(source)
 
     def list_providers(self) -> list[dict[str, str]]:
+        """Return configured chat provider choices without exposing credentials."""
         return available_chat_providers(self._settings)
 
     def chat(
         self, thread_id: str, message: str, provider: str | None = None, model: str | None = None
-    ) -> dict:
+    ) -> dict[str, Any]:
+        """Run one graph turn and return its answer, citations and measured usage."""
         if not thread_id.strip():
             raise ValueError("thread_id must not be empty")
         if not message.strip():
@@ -115,17 +127,31 @@ class DocAgentApp:
             "configurable": {"thread_id": thread_id},
             "metadata": {"provider": selected.llm_provider, "model": model_name},
         }
-        with request_deadline(self._settings.chat_timeout_s, self._settings.summarize_timeout_s):
+        tracker = UsageTracker()
+        start = time.perf_counter()
+        with tracker.activate(), request_deadline(
+            self._settings.chat_timeout_s, self._settings.summarize_timeout_s
+        ):
             result = graph.invoke({"messages": [("user", message)]}, config)
+        usage = attach_costs(
+            tracker.snapshot(),
+            selected.llm_provider,
+            model_name,
+            embedding_provider=self._settings.embedding_provider,
+            embedding_model=self._settings.embedding_model,
+        )
+        usage["latency_ms"] = round((time.perf_counter() - start) * 1000, 2)
         return {
             "intent": result["intent"],
             "answer": result["answer"],
             "sources": result.get("sources") or [],
             "provider": selected.llm_provider,
             "model": model_name,
+            "usage": usage,
         }
 
     def list_threads(self) -> list[dict[str, str | None]]:
+        """List saved conversations, most recently updated first."""
         thread_ids = {
             checkpoint.config["configurable"]["thread_id"]
             for checkpoint in self._graph.checkpointer.list(None)
@@ -135,7 +161,8 @@ class DocAgentApp:
         ]
         return sorted(threads, key=lambda thread: thread["updated_at"] or "", reverse=True)
 
-    def get_thread(self, thread_id: str) -> dict | None:
+    def get_thread(self, thread_id: str) -> dict[str, Any] | None:
+        """Return a serialized saved conversation, or None when it has no messages."""
         config = {"configurable": {"thread_id": thread_id}}
         snapshot = self._graph.get_state(config)
         messages = snapshot.values.get("messages") or []
@@ -166,12 +193,14 @@ class DocAgentApp:
         }
 
     def delete_thread(self, thread_id: str) -> bool:
+        """Delete a saved conversation and report whether it existed."""
         if self.get_thread(thread_id) is None:
             return False
         self._graph.checkpointer.delete_thread(thread_id)
         return True
 
     def close(self) -> None:
+        """Close the backing checkpointer connection when it owns one."""
         connection = getattr(self._graph.checkpointer, "conn", None)
         if connection is not None:
             connection.close()

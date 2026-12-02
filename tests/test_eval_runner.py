@@ -83,9 +83,22 @@ def test_runner_writes_offline_metrics_and_null_judge_scores(tmp_path, monkeypat
         "llm_calls_expected": 4,
         "llm_calls_actual": 4,
     }
+    assert output["usage"]["llm_calls"] == 4
+    assert output["usage"]["per_node"]["router"]["llm_calls"] == 2
+    assert output["usage"]["per_node"]["qa"]["llm_calls"] == 1
+    assert output["usage"]["input_tokens"] > 0
+    assert output["usage"]["output_tokens"] > 0
+    assert output["usage"]["estimated_cost_usd"] is None
+    assert output["results"][0]["usage"]["llm_calls"] == 2
+    assert output["results"][0]["usage"]["per_node"]["qa"]["llm_calls"] == 1
     assert output["settings"] == {
         "chunk_size": 80,
+        "summarize_chunk_size": 80,
         "chunk_overlap": 10,
+        "summarize_group_size": 8,
+        "summarize_workers": 2,
+        "min_chunk_chars": 0,
+        "summarize_sample_ratio": 1.0,
         "k": 2,
         "provider": "fake",
         "model": "",
@@ -130,7 +143,51 @@ def test_runner_can_include_summarize_questions_offline(tmp_path, monkeypatch):
     assert output["counts"]["skipped"] == 0
     assert output["counts"]["llm_calls_expected"] == 6
     assert output["counts"]["llm_calls_actual"] == 6
+    assert output["usage"]["per_node"]["summarize"]["llm_calls"] == 1
     assert output["metrics"]["retrieval_hit_rate"] == 1
+
+
+def test_runner_group_size_and_sample_ratio_change_fake_call_counts(tmp_path, monkeypatch):
+    dataset, docs = _make_offline_inputs(tmp_path, monkeypatch)
+    rows = [json.loads(line) for line in dataset.read_text(encoding="utf-8").splitlines()]
+    summary_row = next(row for row in rows if row["expected_intent"] == "summarize")
+    dataset.write_text(json.dumps(summary_row) + "\n", encoding="utf-8")
+
+    def run(name, *overrides):
+        output_path = tmp_path / f"{name}.json"
+        main(
+            [
+                "--dataset",
+                str(dataset),
+                "--docs",
+                str(docs),
+                "--include-summarize",
+                "--limit",
+                "1",
+                "--summarize-chunk-size",
+                "20",
+                "--chunk-overlap",
+                "5",
+                "--out",
+                str(output_path),
+                *overrides,
+            ]
+        )
+        return json.loads(output_path.read_text(encoding="utf-8"))
+
+    group_two = run("group-two", "--summarize-group-size", "2")
+    group_eight = run("group-eight", "--summarize-group-size", "8")
+    half_sample = run("half-sample", "--summarize-sample-ratio", "0.5")
+    large_chunks = run("large-chunks", "--summarize-chunk-size", "40")
+
+    assert group_two["counts"]["llm_calls_actual"] == 10
+    assert group_two["counts"]["llm_calls_expected"] == 10
+    assert group_eight["counts"]["llm_calls_actual"] == 7
+    assert half_sample["counts"]["llm_calls_actual"] == 5
+    assert large_chunks["counts"]["llm_calls_actual"] == 4
+    assert large_chunks["counts"]["llm_calls_actual"] < group_eight["counts"]["llm_calls_actual"]
+    assert group_eight["settings"]["summarize_chunk_size"] == 20
+    assert half_sample["settings"]["summarize_sample_ratio"] == 0.5
 
 
 def test_judge_flag_keeps_scores_null_when_only_fake_provider_is_configured(

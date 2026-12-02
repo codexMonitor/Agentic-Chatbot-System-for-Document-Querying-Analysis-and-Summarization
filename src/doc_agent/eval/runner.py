@@ -14,9 +14,12 @@ from typing import Any
 from doc_agent.config import Settings, load_settings
 from doc_agent.eval.metrics import calculate_key_fact_metrics, calculate_metrics
 from doc_agent.graph import build_graph, memory_checkpointer
+from doc_agent.nodes.summarize import select_summary_chunks
 from doc_agent.services import Services, build_services
-from doc_agent.services.base import LLMService
+from doc_agent.services.base import Chunk
 from doc_agent.services.ingestion import LOADERS, load_file_chunks
+from doc_agent.services.pricing import attach_costs
+from doc_agent.services.usage import UsageTracker, aggregate_usage
 
 _REQUIRED_FIELDS = {
     "id",
@@ -40,16 +43,6 @@ _NODE_LOGGER_NAME = "doc_agent.nodes._utils"
 class _PreparedDocument:
     path: Path
     chunks: list[str]
-
-
-class _CountingLLM:
-    def __init__(self, llm: LLMService) -> None:
-        self._llm = llm
-        self.calls = 0
-
-    def invoke(self, prompt: str) -> str:
-        self.calls += 1
-        return self._llm.invoke(prompt)
 
 
 class _NodeTimingHandler(logging.Handler):
@@ -124,7 +117,7 @@ def _prepare_documents(
             path,
             load_file_chunks(
                 path,
-                settings.chunk_size,
+                settings.summarize_chunk_size or settings.chunk_size,
                 settings.chunk_overlap,
                 max_upload_mb=settings.max_upload_mb,
                 max_table_rows=settings.max_table_rows,
@@ -139,8 +132,10 @@ def _prepare_documents(
 def _reduce_call_count(n_chunks: int, group_size: int) -> int:
     calls = 0
     while n_chunks > 1:
-        n_chunks = (n_chunks + group_size - 1) // group_size
-        calls += n_chunks
+        remainder = n_chunks % group_size
+        groups = (n_chunks + group_size - 1) // group_size
+        calls += groups - int(remainder == 1)
+        n_chunks = groups
     return calls
 
 
@@ -216,6 +211,7 @@ def run_evaluation(
     services: Services | None = None,
     print_fn: Callable[[str], None] = print,
 ) -> dict[str, Any]:
+    """Run offline or provider-backed questions and save metrics plus per-call usage."""
     rows = _read_dataset(dataset_path)
     if limit is not None:
         rows = rows[:limit]
@@ -224,7 +220,18 @@ def run_evaluation(
     ]
     run_rows = [row for row in rows if include_summarize or row["expected_intent"] != "summarize"]
     documents = _prepare_documents(docs_dir, settings)
-    n_chunks = sum(len(document.chunks) for document in documents)
+    stored_chunks = [
+        Chunk(text, document.path.name, position)
+        for document in documents
+        for position, text in enumerate(document.chunks)
+    ]
+    n_chunks = len(
+        select_summary_chunks(
+            stored_chunks,
+            settings.min_chunk_chars,
+            settings.summarize_sample_ratio,
+        )
+    )
     expected_calls = _expected_llm_calls(run_rows, n_chunks, settings.summarize_group_size)
     print_fn(
         f"Expected LLM calls: {expected_calls} "
@@ -232,11 +239,12 @@ def run_evaluation(
     )
 
     services = services or build_services(settings)
-    counting_llm = _CountingLLM(services.llm)
-    for document in documents:
-        services.store.add(document.path.name, document.chunks)
+    ingest_tracker = UsageTracker()
+    with ingest_tracker.activate():
+        for document in documents:
+            services.store.add(document.path.name, document.chunks)
     graph = build_graph(
-        Services(llm=counting_llm, store=services.store), settings, memory_checkpointer()
+        Services(llm=services.llm, store=services.store), settings, memory_checkpointer()
     )
 
     timing_handler = _NodeTimingHandler()
@@ -245,14 +253,28 @@ def run_evaluation(
     node_logger.setLevel(logging.INFO)
     node_logger.addHandler(timing_handler)
     results: list[dict[str, Any]] = []
+    usage_snapshots = [ingest_tracker.snapshot()]
     try:
         for row in run_rows:
             start = time.perf_counter()
-            result = graph.invoke(
-                {"messages": [("user", row["question"])]},
-                {"configurable": {"thread_id": f"eval-{row['id']}"}},
-            )
+            tracker = UsageTracker()
+            with tracker.activate():
+                result = graph.invoke(
+                    {"messages": [("user", row["question"])]},
+                    {"configurable": {"thread_id": f"eval-{row['id']}"}},
+                )
             latency_ms = (time.perf_counter() - start) * 1000
+            question_usage = attach_costs(
+                tracker.snapshot(),
+                settings.llm_provider,
+                settings.anthropic_model
+                if settings.llm_provider == "anthropic"
+                else settings.llm_model,
+                embedding_provider=settings.embedding_provider,
+                embedding_model=settings.embedding_model,
+            )
+            question_usage["latency_ms"] = round(latency_ms, 2)
+            usage_snapshots.append(tracker.snapshot())
             chunks = result.get("context") or []
             sources = result.get("sources") or []
             result_row = {
@@ -269,6 +291,7 @@ def run_evaluation(
                 ],
                 "sources": sources,
                 "latency_ms": round(latency_ms, 2),
+                "usage": question_usage,
             }
             if "key_facts" in row:
                 result_row["key_facts"] = row["key_facts"]
@@ -278,6 +301,13 @@ def run_evaluation(
         node_logger.setLevel(original_level)
 
     metrics = calculate_metrics(results, timing_handler.durations_ms)
+    total_usage = attach_costs(
+        aggregate_usage(usage_snapshots),
+        settings.llm_provider,
+        settings.anthropic_model if settings.llm_provider == "anthropic" else settings.llm_model,
+        embedding_provider=settings.embedding_provider,
+        embedding_model=settings.embedding_model,
+    )
     judge_metrics, judge_status = _judge_results(results, settings, judge)
     metrics.update(judge_metrics)
     destination = out_path or (
@@ -288,7 +318,12 @@ def run_evaluation(
         "schema_version": 1,
         "settings": {
             "chunk_size": settings.chunk_size,
+            "summarize_chunk_size": settings.summarize_chunk_size or settings.chunk_size,
             "chunk_overlap": settings.chunk_overlap,
+            "summarize_group_size": settings.summarize_group_size,
+            "summarize_workers": settings.summarize_workers,
+            "min_chunk_chars": settings.min_chunk_chars,
+            "summarize_sample_ratio": settings.summarize_sample_ratio,
             "k": settings.retrieval_k,
             "provider": settings.llm_provider,
             "model": settings.llm_model,
@@ -300,8 +335,9 @@ def run_evaluation(
             "run": len(results),
             "skipped": len(skipped),
             "llm_calls_expected": expected_calls,
-            "llm_calls_actual": counting_llm.calls,
+            "llm_calls_actual": total_usage["llm_calls"],
         },
+        "usage": total_usage,
         "metrics": metrics,
         "judge": judge_status,
         "results": results,
@@ -310,7 +346,8 @@ def run_evaluation(
         json.dumps(output, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     print_fn(
-        f"Actual LLM calls: {counting_llm.calls} (pipeline calls; embeddings and judge excluded)."
+        f"Actual LLM calls: {total_usage['llm_calls']} "
+        "(pipeline calls; embeddings and judge excluded)."
     )
     if all(value is None for value in judge_metrics.values()):
         print_fn(f"Judge metrics: null ({judge_status['reason']}).")
@@ -325,6 +362,30 @@ def _positive_int(value: str) -> int:
     return number
 
 
+def _group_size(value: str) -> int:
+    number = _positive_int(value)
+    if number < 2:
+        raise argparse.ArgumentTypeError("must be at least 2")
+    return number
+
+
+def _nonnegative_int(value: str) -> int:
+    number = int(value)
+    if number < 0:
+        raise argparse.ArgumentTypeError("must not be negative")
+    return number
+
+
+def _sample_ratio(value: str) -> float:
+    try:
+        ratio = float(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("must be a number in (0, 1]") from error
+    if not 0 < ratio <= 1:
+        raise argparse.ArgumentTypeError("must be greater than 0 and at most 1")
+    return ratio
+
+
 def rescore_results(
     results_path: Path,
     dataset_path: Path,
@@ -332,6 +393,7 @@ def rescore_results(
     *,
     print_fn: Callable[[str], None] = print,
 ) -> dict[str, Any]:
+    """Recalculate key-fact metrics in an existing result file without model calls."""
     try:
         output = json.loads(results_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as error:
@@ -386,6 +448,7 @@ def _rescore_main(argv: list[str]) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Parse evaluation or rescore arguments and dispatch the requested operation."""
     if argv is None:
         import sys
 
@@ -400,20 +463,38 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--k", type=_positive_int)
     parser.add_argument("--chunk-size", type=_positive_int)
     parser.add_argument("--chunk-overlap", type=int)
+    parser.add_argument("--summarize-group-size", type=_group_size)
+    parser.add_argument("--summarize-chunk-size", type=_positive_int)
+    parser.add_argument("--summarize-workers", type=_positive_int)
+    parser.add_argument("--min-chunk-chars", type=_nonnegative_int)
+    parser.add_argument("--summarize-sample-ratio", type=_sample_ratio)
     parser.add_argument("--judge", action="store_true")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args(argv)
     settings = load_settings()
-    overrides: dict[str, int] = {}
+    overrides: dict[str, int | float] = {}
     if args.k is not None:
         overrides["retrieval_k"] = args.k
     if args.chunk_size is not None:
         overrides["chunk_size"] = args.chunk_size
     if args.chunk_overlap is not None:
         overrides["chunk_overlap"] = args.chunk_overlap
+    if args.summarize_group_size is not None:
+        overrides["summarize_group_size"] = args.summarize_group_size
+    if args.summarize_chunk_size is not None:
+        overrides["summarize_chunk_size"] = args.summarize_chunk_size
+    if args.summarize_workers is not None:
+        overrides["summarize_workers"] = args.summarize_workers
+    if args.min_chunk_chars is not None:
+        overrides["min_chunk_chars"] = args.min_chunk_chars
+    if args.summarize_sample_ratio is not None:
+        overrides["summarize_sample_ratio"] = args.summarize_sample_ratio
     settings = replace(settings, **overrides)
     if settings.chunk_size <= 0 or not 0 <= settings.chunk_overlap < settings.chunk_size:
         parser.error("--chunk-overlap must satisfy 0 <= overlap < chunk-size")
+    summary_chunk_size = settings.summarize_chunk_size or settings.chunk_size
+    if settings.chunk_overlap >= summary_chunk_size:
+        parser.error("--chunk-overlap must be smaller than --summarize-chunk-size")
     run_evaluation(
         args.dataset,
         args.docs,

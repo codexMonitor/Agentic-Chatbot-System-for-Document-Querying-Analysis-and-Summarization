@@ -11,6 +11,8 @@ DEFAULT_MAX_TABLE_CELLS = 200_000
 
 @dataclass(frozen=True)
 class Settings:
+    """Validated application settings loaded from environment variables and `.env`."""
+
     log_level: str = "INFO"
     llm_provider: str = "fake"
     llm_model: str = ""
@@ -34,6 +36,9 @@ class Settings:
     llm_max_retries: int = 8
     summarize_workers: int = 2
     summarize_group_size: int = 8
+    summarize_chunk_size: int | None = None
+    min_chunk_chars: int = 0
+    summarize_sample_ratio: float = 1.0
     # Recent messages shown to the follow-up rewrite step; 0 turns rewriting off.
     rewrite_history_turns: int = 4
     ui_mode: str = "embedded"
@@ -42,12 +47,14 @@ class Settings:
 
     @property
     def checkpoint_path(self) -> Path:
+        """Resolve the configured SQLite checkpoint path."""
         if self.checkpoint_db:
             return Path(self.checkpoint_db)
         return Path(self.persist_dir) / "checkpoints.sqlite"
 
 
 def load_settings() -> Settings:
+    """Load UTF-8 dotenv settings, with process environment values taking precedence."""
     # Variables already set in the real environment always win over `.env`.
     load_dotenv(Path.cwd() / ".env", override=False, encoding="utf-8")
     defaults = Settings()
@@ -59,6 +66,18 @@ def load_settings() -> Settings:
     include_hidden_sheets = env.get("DOC_AGENT_INCLUDE_HIDDEN_SHEETS", "false").strip().lower()
     if include_hidden_sheets not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
         raise ValueError("DOC_AGENT_INCLUDE_HIDDEN_SHEETS must be a boolean")
+    summarize_chunk_size_raw = env.get("DOC_AGENT_SUMMARIZE_CHUNK_SIZE", "").strip()
+    summarize_chunk_size = int(summarize_chunk_size_raw) if summarize_chunk_size_raw else None
+    min_chunk_chars = int(env.get("DOC_AGENT_MIN_CHUNK_CHARS", defaults.min_chunk_chars))
+    summarize_sample_ratio = float(
+        env.get("DOC_AGENT_SUMMARIZE_SAMPLE_RATIO", defaults.summarize_sample_ratio)
+    )
+    if summarize_chunk_size is not None and summarize_chunk_size <= 0:
+        raise ValueError("DOC_AGENT_SUMMARIZE_CHUNK_SIZE must be positive")
+    if min_chunk_chars < 0:
+        raise ValueError("DOC_AGENT_MIN_CHUNK_CHARS must not be negative")
+    if not 0 < summarize_sample_ratio <= 1:
+        raise ValueError("DOC_AGENT_SUMMARIZE_SAMPLE_RATIO must be greater than 0 and at most 1")
     return Settings(
         log_level=env.get("DOC_AGENT_LOG_LEVEL", defaults.log_level),
         llm_provider=env.get("DOC_AGENT_LLM_PROVIDER", defaults.llm_provider),
@@ -84,6 +103,9 @@ def load_settings() -> Settings:
         summarize_group_size=int(
             env.get("DOC_AGENT_SUMMARIZE_GROUP_SIZE", defaults.summarize_group_size)
         ),
+        summarize_chunk_size=summarize_chunk_size,
+        min_chunk_chars=min_chunk_chars,
+        summarize_sample_ratio=summarize_sample_ratio,
         rewrite_history_turns=int(
             env.get("DOC_AGENT_REWRITE_HISTORY_TURNS", defaults.rewrite_history_turns)
         ),

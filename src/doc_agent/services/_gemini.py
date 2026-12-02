@@ -16,5 +16,8 @@ def make_gemini_client(settings: Settings) -> Any:
     from google.genai import types
 
     # google-genai expresses the HTTP timeout in milliseconds.
-    options = types.HttpOptions(timeout=int(settings.llm_timeout_s * 1000))
+    options = types.HttpOptions(
+        timeout=int(settings.llm_timeout_s * 1000),
+        retry_options=types.HttpRetryOptions(attempts=1),
+    )
     return genai.Client(api_key=api_key, http_options=options)

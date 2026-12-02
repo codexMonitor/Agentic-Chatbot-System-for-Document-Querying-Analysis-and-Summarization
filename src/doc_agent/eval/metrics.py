@@ -19,6 +19,7 @@ def _normalize_key_fact_text(text: str) -> str:
 
 
 def calculate_key_fact_metrics(results: list[dict[str, Any]]) -> dict[str, float | None]:
+    """Add missing-key-fact details and return mean answer and context coverage."""
     answer_rates = []
     context_rates = []
     for result in results:
@@ -49,6 +50,7 @@ def calculate_key_fact_metrics(results: list[dict[str, Any]]) -> dict[str, float
 def calculate_metrics(
     results: list[dict[str, Any]], node_latencies_ms: dict[str, list[float]]
 ) -> dict[str, Any]:
+    """Calculate intent, retrieval, citation, key-fact and latency metrics."""
     if not results:
         return {
             "intent_accuracy": None,

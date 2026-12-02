@@ -1,0 +1,1 @@
+{"id":"summary-cost-study","question":"Summarize the document.","reference_answer":"A concise summary of the study document.","source_docs":["2611.13436v1.pdf"],"expected_intent":"summarize"}

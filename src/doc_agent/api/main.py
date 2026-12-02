@@ -29,6 +29,7 @@ from doc_agent.services import Services, build_services
 
 
 def create_app(services: Services | None = None, settings: Settings | None = None) -> FastAPI:
+    """Build the HTTP API, optionally with preconstructed offline or test services."""
     if (services is None) != (settings is None):
         raise ValueError("services and settings must be provided together")
 

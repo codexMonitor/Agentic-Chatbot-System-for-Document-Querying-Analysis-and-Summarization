@@ -20,26 +20,46 @@ SUPPORTED_EXTENSIONS = tuple(sorted(suffix.removeprefix(".") for suffix in LOADE
 
 
 class Client(Protocol):
-    def upload_document(self, filename: str, content: bytes) -> dict[str, Any]: ...
+    """Operations required by the Streamlit interface in either transport mode."""
 
-    def list_documents(self) -> list[str]: ...
+    def upload_document(self, filename: str, content: bytes) -> dict[str, Any]:
+        """Upload document bytes and return ingestion metadata."""
+        ...
 
-    def delete_document(self, source: str) -> int: ...
+    def list_documents(self) -> list[str]:
+        """Return stored document source names."""
+        ...
+
+    def delete_document(self, source: str) -> int:
+        """Delete a document and return its removed chunk count."""
+        ...
 
     def chat(
         self, thread_id: str, message: str, provider: str | None = None, model: str | None = None
-    ) -> dict[str, Any]: ...
+    ) -> dict[str, Any]:
+        """Submit a message and return the assistant answer and metadata."""
+        ...
 
-    def list_providers(self) -> list[dict[str, str]]: ...
+    def list_providers(self) -> list[dict[str, str]]:
+        """List providers available for new chat requests."""
+        ...
 
-    def list_threads(self) -> list[dict[str, Any]]: ...
+    def list_threads(self) -> list[dict[str, Any]]:
+        """List saved conversation summaries."""
+        ...
 
-    def get_thread(self, thread_id: str) -> dict[str, Any]: ...
+    def get_thread(self, thread_id: str) -> dict[str, Any]:
+        """Load a saved conversation, raising when it does not exist."""
+        ...
 
-    def delete_thread(self, thread_id: str) -> bool: ...
+    def delete_thread(self, thread_id: str) -> bool:
+        """Delete a saved conversation and report whether it existed."""
+        ...
 
 
 class HTTPClient:
+    """HTTP implementation of the UI client contract."""
+
     def __init__(
         self,
         api_url: str,
@@ -102,6 +122,7 @@ class HTTPClient:
         return result
 
     def upload_document(self, filename: str, content: bytes) -> dict[str, Any]:
+        """Upload document bytes to the application API."""
         return self._request(
             "POST",
             "/documents",
@@ -109,15 +130,18 @@ class HTTPClient:
         )
 
     def list_documents(self) -> list[str]:
+        """Return source names from the application API."""
         return self._request("GET", "/documents")["documents"]
 
     def delete_document(self, source: str) -> int:
+        """Delete a document through the application API."""
         result = self._request("DELETE", f"/documents/{quote(source, safe='')}")
         return result["removed"]
 
     def chat(
         self, thread_id: str, message: str, provider: str | None = None, model: str | None = None
     ) -> dict[str, Any]:
+        """Send a question and optional provider choice to the application API."""
         payload = {"thread_id": thread_id, "message": message}
         if provider is not None:
             payload["provider"] = provider
@@ -126,19 +150,25 @@ class HTTPClient:
         return self._request("POST", "/chat", json=payload)
 
     def list_providers(self) -> list[dict[str, str]]:
+        """Return provider choices from the application API."""
         return self._request("GET", "/providers")["providers"]
 
     def list_threads(self) -> list[dict[str, Any]]:
+        """Return saved conversation summaries from the application API."""
         return self._request("GET", "/threads")["threads"]
 
     def get_thread(self, thread_id: str) -> dict[str, Any]:
+        """Load a saved conversation from the application API."""
         return self._request("GET", f"/threads/{quote(thread_id, safe='')}")
 
     def delete_thread(self, thread_id: str) -> bool:
+        """Delete a saved conversation through the application API."""
         return self._request("DELETE", f"/threads/{quote(thread_id, safe='')}")["deleted"]
 
 
 class InProcessClient:
+    """UI client that calls the application facade in the Streamlit process."""
+
     def __init__(self, app: DocAgentApp) -> None:
         self._app = app
 
@@ -149,38 +179,47 @@ class InProcessClient:
             raise UIClientError(str(error)) from error
 
     def upload_document(self, filename: str, content: bytes) -> dict[str, Any]:
+        """Upload document bytes through the application facade."""
         return self._call(self._app.upload_document, filename, content)
 
     def list_documents(self) -> list[str]:
+        """Return source names from the application facade."""
         return self._app.list_documents()
 
     def delete_document(self, source: str) -> int:
+        """Delete a document through the application facade."""
         return self._app.delete_document(source)
 
     def chat(
         self, thread_id: str, message: str, provider: str | None = None, model: str | None = None
     ) -> dict[str, Any]:
+        """Run a chat turn through the application facade."""
         if provider is None and model is None:
             return self._call(self._app.chat, thread_id, message)
         return self._call(self._app.chat, thread_id, message, provider, model)
 
     def list_providers(self) -> list[dict[str, str]]:
+        """Return provider choices from the application facade."""
         return self._call(self._app.list_providers)
 
     def list_threads(self) -> list[dict[str, Any]]:
+        """Return saved conversation summaries from the application facade."""
         return self._app.list_threads()
 
     def get_thread(self, thread_id: str) -> dict[str, Any]:
+        """Load a saved conversation or raise a UI-facing not-found error."""
         thread = self._app.get_thread(thread_id)
         if thread is None:
             raise UIClientError("That conversation was not found.")
         return thread
 
     def delete_thread(self, thread_id: str) -> bool:
+        """Delete a saved conversation through the application facade."""
         return self._app.delete_thread(thread_id)
 
 
 def create_client(settings: Settings | None = None) -> Client:
+    """Create the configured embedded or HTTP UI client."""
     active_settings = settings or load_settings()
     if active_settings.ui_timeout_s <= active_settings.summarize_timeout_s:
         raise ValueError("DOC_AGENT_UI_TIMEOUT_S must be longer than DOC_AGENT_SUMMARIZE_TIMEOUT_S")
@@ -200,6 +239,23 @@ def _show_message(st: Any, message: dict[str, Any]) -> None:
             st.markdown(message["content"])
         if role == "assistant" and message.get("provider"):
             st.caption(f"Model: {message['provider']} / {message.get('model') or 'default'}")
+        usage = message.get("usage")
+        if role == "assistant" and usage:
+            cost = usage.get("estimated_cost_usd")
+            cost_text = f"${cost:.6f}" if isinstance(cost, int | float) else "unavailable"
+            input_tokens = usage.get("input_tokens")
+            output_tokens = usage.get("output_tokens")
+            tokens_text = (
+                f"{input_tokens} input / {output_tokens} output"
+                if input_tokens is not None and output_tokens is not None
+                else "unavailable"
+            )
+            with st.expander("Details", expanded=False):
+                st.caption(
+                    f"LLM calls: {usage.get('llm_calls', 0)} · Tokens: {tokens_text} · "
+                    f"Estimated cost: {cost_text} · "
+                    f"Latency: {usage.get('latency_ms', 'unavailable')} ms"
+                )
         sources = message.get("sources") or []
         if sources:
             with st.expander("Sources"):
@@ -221,6 +277,7 @@ def _format_thread_date(value: str | None) -> str:
 
 
 def main(client: Client | None = None) -> None:
+    """Render the Streamlit document assistant and handle user interactions."""
     import streamlit as st
 
     st.set_page_config(page_title="Document assistant", page_icon="📚")
@@ -312,6 +369,7 @@ def main(client: Client | None = None) -> None:
                             "sources": message.get("sources", []),
                             "provider": message.get("provider"),
                             "model": message.get("model"),
+                            "usage": message.get("usage"),
                         }
                         for message in opened["messages"]
                     ]
@@ -392,6 +450,7 @@ def main(client: Client | None = None) -> None:
                     "sources": result.get("sources", []),
                     "provider": result.get("provider"),
                     "model": result.get("model"),
+                    "usage": result.get("usage"),
                     "is_error": answer.startswith(
                         (
                             "The language model is unavailable.",
