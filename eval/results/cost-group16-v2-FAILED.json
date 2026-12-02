@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "settings": {
+    "chunk_size": 500,
+    "summarize_chunk_size": 500,
+    "chunk_overlap": 50,
+    "summarize_group_size": 16,
+    "summarize_workers": 2,
+    "min_chunk_chars": 0,
+    "summarize_sample_ratio": 1.0,
+    "summarize_skip_references": false,
+    "k": 4,
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "vector_store": "memory",
+    "docs": "C:\\Users\\Duy\\AppData\\Local\\Temp\\doc-agent-cost-study-docs"
+  },
+  "counts": {
+    "dataset_rows": 1,
+    "run": 1,
+    "skipped": 0,
+    "skipped_chunks": 0,
+    "llm_calls_expected": 105,
+    "llm_calls_actual": 80
+  },
+  "usage": {
+    "llm_calls": 80,
+    "retries": 27,
+    "usage_missing_calls": 0,
+    "input_tokens": 13382,
+    "output_tokens": 2952,
+    "per_node": {
+      "router": {
+        "llm_calls": 1,
+        "retries": 0,
+        "usage_missing_calls": 0,
+        "input_tokens": 319,
+        "output_tokens": 2,
+        "estimated_cost_usd": 0.00010070000000000001
+      },
+      "summarize": {
+        "llm_calls": 79,
+        "retries": 27,
+        "usage_missing_calls": 0,
+        "input_tokens": 13063,
+        "output_tokens": 2950,
+        "estimated_cost_usd": 0.011293899999999999
+      }
+    },
+    "embedding_calls": 0,
+    "embedding_retries": 0,
+    "embedding_input_tokens": 0,
+    "embedding_estimated_cost_usd": 0.0,
+    "estimated_cost_usd": 0.0113946,
+    "skipped_chunks": 0
+  },
+  "metrics": {
+    "intent_accuracy": 1.0,
+    "retrieval_hit_rate": 0.0,
+    "invalid_citation_rate": 0.0,
+    "avg_latency_ms": {
+      "per_question": 817853.11,
+      "per_node": {
+        "rewrite": 0.0,
+        "router": 834.0,
+        "summarize": 816975.0
+      }
+    },
+    "key_fact_answer_rate": null,
+    "key_fact_context_rate": null,
+    "faithfulness": null,
+    "answer_relevance": null,
+    "context_relevance": null
+  },
+  "judge": {
+    "status": "disabled",
+    "reason": "--judge was not set"
+  },
+  "results": [
+    {
+      "id": "summary-cost-study",
+      "question": "Summarize the document.",
+      "reference_answer": "A concise summary of the study document.",
+      "source_docs": [
+        "2611.13436v1.pdf"
+      ],
+      "expected_intent": "summarize",
+      "intent": "summarize",
+      "answer": "The language model is unavailable. Please try again.",
+      "retrieved_contexts": [],
+      "retrieved_sources": [],
+      "sources": [],
+      "latency_ms": 817853.11,
+      "usage": {
+        "llm_calls": 80,
+        "retries": 27,
+        "input_tokens": 13382,
+        "output_tokens": 2952,
+        "usage_missing_calls": 0,
+        "per_node": {
+          "router": {
+            "llm_calls": 1,
+            "retries": 0,
+            "input_tokens": 319,
+            "output_tokens": 2,
+            "usage_missing_calls": 0,
+            "estimated_cost_usd": 0.00010070000000000001
+          },
+          "summarize": {
+            "llm_calls": 79,
+            "retries": 27,
+            "input_tokens": 13063,
+            "output_tokens": 2950,
+            "usage_missing_calls": 0,
+            "estimated_cost_usd": 0.011293899999999999
+          }
+        },
+        "embedding_calls": 0,
+        "embedding_retries": 0,
+        "embedding_input_tokens": 0,
+        "embedding_estimated_cost_usd": 0.0,
+        "estimated_cost_usd": 0.0113946,
+        "latency_ms": 817853.11
+      }
+    }
+  ]
+}
