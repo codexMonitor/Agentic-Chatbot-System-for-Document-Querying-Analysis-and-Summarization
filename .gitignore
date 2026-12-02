@@ -13,3 +13,4 @@ eval/docs/
 .streamlit/secrets.toml
 .env.*
 !.env.example
+docs/SYSTEM_GUIDE.md
