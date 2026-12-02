@@ -18,6 +18,8 @@ T = TypeVar("T")
 
 @dataclass
 class Services:
+    """Concrete provider-neutral services selected for one application configuration."""
+
     llm: LLMService
     store: VectorStore
 
@@ -35,6 +37,7 @@ def _make_llm(settings: Settings) -> LLMService:
 
 
 def available_chat_providers(settings: Settings) -> list[dict[str, str]]:
+    """List providers configured by the current environment and settings."""
     providers = []
     names = sorted(LLM_PROVIDERS, key=lambda name: (name != "gemini", name))
     for name in names:
@@ -48,6 +51,7 @@ def available_chat_providers(settings: Settings) -> list[dict[str, str]]:
 
 
 def select_chat_settings(settings: Settings, provider: str | None, model: str | None) -> Settings:
+    """Return settings for a requested provider/model after validating its configuration."""
     selected = provider or settings.llm_provider
     if selected not in LLM_PROVIDERS:
         raise ValueError(f"Unknown provider '{selected}'.")
@@ -88,4 +92,5 @@ def _make_store(settings: Settings) -> VectorStore:
 
 
 def build_services(settings: Settings) -> Services:
+    """Construct the LLM and vector store selected by the settings."""
     return Services(llm=_make_llm(settings), store=_make_store(settings))

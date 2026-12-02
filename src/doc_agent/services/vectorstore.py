@@ -22,17 +22,20 @@ class InMemoryVectorStore:
         self._items: list[tuple[Chunk, set[str]]] = []
 
     def add(self, source: str, chunks: list[str]) -> None:
+        """Replace the source's in-memory chunks and searchable token sets."""
         # Re-adding a source replaces its previous chunks.
         self._items = [item for item in self._items if item[0].source != source]
         for position, text in enumerate(chunks):
             self._items.append((Chunk(text, source, position), _tokens(text)))
 
     def delete(self, source: str) -> int:
+        """Remove all chunks for a source and return how many were removed."""
         before = len(self._items)
         self._items = [item for item in self._items if item[0].source != source]
         return before - len(self._items)
 
     def search(self, query: str, k: int = 4) -> list[Chunk]:
+        """Rank chunks by keyword overlap and return at most k matches."""
         query_tokens = _tokens(query)
         scored = [
             (len(query_tokens & tokens), index, chunk)
@@ -43,9 +46,11 @@ class InMemoryVectorStore:
         return [chunk for _, _, chunk in scored[:k]]
 
     def all_chunks(self) -> list[Chunk]:
+        """Return every in-memory chunk in insertion order."""
         return [chunk for chunk, _ in self._items]
 
     def sources(self) -> list[str]:
+        """Return sorted unique source names in the store."""
         return sorted({chunk.source for chunk, _ in self._items})
 
 
@@ -79,6 +84,7 @@ class ChromaVectorStore:
             )
 
     def add(self, source: str, chunks: list[str]) -> None:
+        """Replace a source's records and persist embeddings for its chunks."""
         # Re-adding a source replaces its previous chunks.
         self._collection.delete(where={"source": source})
         if not chunks:
@@ -91,12 +97,14 @@ class ChromaVectorStore:
         )
 
     def delete(self, source: str) -> int:
+        """Delete a source's Chroma records and return the removed record count."""
         ids = self._collection.get(where={"source": source}, include=["metadatas"])["ids"]
         if ids:
             self._collection.delete(ids=ids)
         return len(ids)
 
     def search(self, query: str, k: int = 4) -> list[Chunk]:
+        """Embed a query and return the nearest stored chunks."""
         count = self._collection.count()
         if count == 0 or k <= 0:
             return []
@@ -111,6 +119,7 @@ class ChromaVectorStore:
         ]
 
     def all_chunks(self) -> list[Chunk]:
+        """Return all Chroma documents ordered by source and position."""
         result = self._collection.get(include=["documents", "metadatas"])
         chunks = [
             Chunk(text, str(meta["source"]), int(meta["position"]))
@@ -119,6 +128,7 @@ class ChromaVectorStore:
         return sorted(chunks, key=lambda chunk: (chunk.source, chunk.position))
 
     def sources(self) -> list[str]:
+        """Return sorted unique source names recorded in Chroma."""
         result = self._collection.get(include=["metadatas"])
         return sorted({str(metadata["source"]) for metadata in result["metadatas"]})
 
@@ -163,6 +173,7 @@ class SupabaseVectorStore:
             )
 
     def add(self, source: str, chunks: list[str]) -> None:
+        """Replace a source's database rows and store their embeddings."""
         embeddings = self._embedder.embed(chunks) if chunks else []
         if len(embeddings) != len(chunks):
             raise ValueError("The embedder returned a different number of vectors than chunks.")
@@ -181,6 +192,7 @@ class SupabaseVectorStore:
         ).execute()
 
     def delete(self, source: str) -> int:
+        """Delete a source's database rows and return the removed row count."""
         return int(
             self._client.rpc(
                 "doc_agent_delete_source",
@@ -191,6 +203,7 @@ class SupabaseVectorStore:
         )
 
     def search(self, query: str, k: int = 4) -> list[Chunk]:
+        """Embed a query and return the nearest chunks from the configured collection."""
         if k <= 0:
             return []
         rows = (
@@ -208,6 +221,7 @@ class SupabaseVectorStore:
         return [Chunk(row["text"], row["source"], row["position"]) for row in rows]
 
     def all_chunks(self) -> list[Chunk]:
+        """Return all stored database chunks ordered by source and position."""
         chunks: list[Chunk] = []
         page_size = 1000
         offset = 0
@@ -228,4 +242,5 @@ class SupabaseVectorStore:
             offset += len(rows)
 
     def sources(self) -> list[str]:
+        """Return sorted unique source names recorded in the database."""
         return sorted({chunk.source for chunk in self.all_chunks()})

@@ -159,6 +159,7 @@ LOADERS: dict[str, Callable[[Path], str]] = {
 
 
 def unsupported_type_message(suffix: str) -> str:
+    """Return the user-facing explanation for an unsupported document extension."""
     suffix = suffix.lower()
     if suffix == ".xls":
         return "legacy Excel .xls files are not supported; save the file as .xlsx"
@@ -189,6 +190,7 @@ def load_text(
     max_table_cells: int = DEFAULT_MAX_TABLE_CELLS,
     include_hidden_sheets: bool = False,
 ) -> str:
+    """Extract text or structured table content from a supported file."""
     if max_table_rows < 1 or max_table_cells < 1:
         raise ValueError("max_table_rows and max_table_cells must be positive")
     loader = _validate_file(path, max_upload_mb)
@@ -214,6 +216,7 @@ def load_text(
 
 
 def split_text(text: str, chunk_size: int = 500, overlap: int = 50) -> list[str]:
+    """Split text into fixed-width overlapping chunks."""
     if chunk_size <= 0 or not 0 <= overlap < chunk_size:
         raise ValueError("require chunk_size > 0 and 0 <= overlap < chunk_size")
     text = text.strip()
@@ -452,6 +455,7 @@ def load_file_chunks(
     max_table_cells: int = DEFAULT_MAX_TABLE_CELLS,
     include_hidden_sheets: bool = False,
 ) -> list[str]:
+    """Load a supported file and return its text or table chunks."""
     if max_table_rows < 1 or max_table_cells < 1:
         raise ValueError("max_table_rows and max_table_cells must be positive")
     if chunk_size <= 0 or not 0 <= overlap < chunk_size:
@@ -487,6 +491,7 @@ def ingest_file(
     max_table_cells: int = DEFAULT_MAX_TABLE_CELLS,
     include_hidden_sheets: bool = False,
 ) -> int:
+    """Load and store a document's chunks, returning the number stored."""
     chunks = load_file_chunks(
         path,
         chunk_size,

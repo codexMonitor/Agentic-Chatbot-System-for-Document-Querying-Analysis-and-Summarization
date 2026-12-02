@@ -1,5 +1,7 @@
 import logging
 import re
+from collections.abc import Callable
+from typing import Any
 
 from doc_agent.nodes._utils import question_text
 from doc_agent.prompts import ROUTER
@@ -21,7 +23,8 @@ def parse_intent(raw: str) -> str:
     return _DEFAULT_INTENT
 
 
-def make_router(llm: LLMService):
+def make_router(llm: LLMService) -> Callable[[AgentState], dict[str, Any]]:
+    """Route a question to the intent selected by the LLM, with a QA fallback."""
     def run(state: AgentState) -> dict:
         try:
             raw = llm.invoke(ROUTER.format(question=question_text(state)))

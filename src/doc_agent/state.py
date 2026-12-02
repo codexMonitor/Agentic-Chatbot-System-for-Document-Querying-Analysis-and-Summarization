@@ -8,6 +8,8 @@ Intent = Literal["chat", "qa", "analysis", "summarize"]
 
 
 class AgentState(TypedDict, total=False):
+    """LangGraph state shared by routing, retrieval, generation and conversation memory."""
+
     messages: Annotated[list, add_messages]
     intent: Intent
     context: list[Chunk]

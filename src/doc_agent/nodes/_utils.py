@@ -2,6 +2,7 @@ import logging
 import re
 import time
 from collections.abc import Callable
+from typing import Any
 
 from langchain_core.messages import AIMessage
 
@@ -53,6 +54,7 @@ def timed(name: str, fn: Callable[[AgentState], dict]) -> Callable[[AgentState],
 
 
 def last_user_text(state: AgentState) -> str:
+    """Return the latest message content as text, or an empty string."""
     messages = state.get("messages") or []
     if not messages:
         return ""
@@ -77,6 +79,7 @@ def check_citations(answer: str, n_sources: int) -> list[int]:
 
 
 def warn_invalid_citations(answer: str, n_sources: int, node: str) -> None:
+    """Log any source numbers in an answer that fall outside the available range."""
     invalid = check_citations(answer, n_sources)
     if invalid:
         logger.warning(
@@ -84,11 +87,13 @@ def warn_invalid_citations(answer: str, n_sources: int, node: str) -> None:
         )
 
 
-def reply(answer: str, **extra) -> dict:
+def reply(answer: str, **extra: Any) -> dict[str, Any]:
+    """Build the common state update for a user-facing assistant answer."""
     return {"messages": [AIMessage(content=answer)], "answer": answer, **extra}
 
 
 def format_context(chunks: list[Chunk]) -> str:
+    """Format retrieved chunks with their numbered source and position labels."""
     return "\n\n".join(
         f"[{i}] ({chunk.source}#{chunk.position}) {chunk.text}"
         for i, chunk in enumerate(chunks, start=1)

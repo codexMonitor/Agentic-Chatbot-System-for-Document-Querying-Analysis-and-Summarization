@@ -3,7 +3,7 @@
 The interface, graph and provider-neutral service layers are wired as follows. The CLI
 invokes the graph and ingestion directly; the UI uses an embedded client or the HTTP API,
 both of which reach the shared application facade. Concrete providers are selected by the
-service container. See [the system guide](SYSTEM_GUIDE.md) for details and limitations.
+service container. See the [README](../README.md) for usage and limitations.
 
 ```mermaid
 flowchart TD
