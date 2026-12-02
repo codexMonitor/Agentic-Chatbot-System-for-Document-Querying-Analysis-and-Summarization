@@ -9,7 +9,7 @@ document assistant's existing behavior.
 
 - [x] T5.1 Refactor.
 - [x] T5.2 Logging and errors.
-- [ ] T5.5 Diagrams from code.
+- [x] T5.5 Diagrams from code.
 
 Other Phase 5 tasks are outside this work.
 
@@ -18,6 +18,7 @@ Other Phase 5 tasks are outside this work.
 - T5.1: Share the common cited-answer path and document and type the affected node factories.
 - T5.2: Centralize logging for the entry points and application error types; omit provider error
   details from node logs.
+- T5.5: Document the architecture and ingestion pipeline and verify the graph exporter offline.
 - Type checking: `mypy --ignore-missing-imports src\doc_agent` reported 28 errors in eight
   files, including provider SDK type mismatches and existing application typing issues.
   A permanent checker configuration was not added because resolving them requires broader work.
