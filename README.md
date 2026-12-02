@@ -244,15 +244,25 @@ token values come from their response usage metadata; unknown usage stays `null`
 in `docs/pricing.md`; fill numeric rates in `docs/pricing.json` before interpreting estimated costs.
 Unknown/TBD rates produce `null` cost and a warning.
 
-**Errors and retries.** There is exactly one retry layer: the provider adapters (chat and embeddings)
-wrap every call in `call_with_retry`; nodes add none. Rate limits (429) and temporary server errors
+**Errors and retries.** Provider adapters (chat and embeddings) wrap every call in `call_with_retry`.
+Rate limits (429) and temporary server errors
 (500, 502, 503, 504) are retried up to `DOC_AGENT_LLM_MAX_RETRIES` times (default 8, so at most 9
 attempts per call). A 429 waits for the delay the server asks for (a "retry in 5.4s" hint or a
 `Retry-After` header, at most 60 s per wait); other errors use exponential backoff (1 s, 2 s, 4 s, ...,
-also at most 60 s), both with a little jitter. Authentication, missing-key and other client errors are
-never retried. If the model is still unavailable, the chatbot replies "The language model is
+also at most 60 s), both with a little jitter. Authentication and missing-key errors are not retried;
+other client errors are not retried by the provider layer. If the model is still unavailable, the chatbot replies "The language model is
 unavailable. Please try again." instead of crashing; after an outage starts, that can take a few
 minutes because the waits add up (at most 8 x 60 s per call). API key values are masked in error text.
+
+**Reliability.** Summarization makes one additional attempt for failed parts after the map phase,
+after `DOC_AGENT_SUMMARIZE_RETRY_PAUSE_S` seconds (default 20). A failed merge is tried once more
+and then its inputs are concatenated in document order. If parts remain unavailable or the request
+deadline is reached, completed work is returned with a note; if nothing was summarized, the existing
+error is returned. The answer includes the note in the UI. API and evaluation results and usage
+report `failed_chunks` (including unfinished parts at the deadline), `recovered_chunks`, and
+`failed_merges` (merge groups requiring fallback). Additional attempts can increase calls and cost;
+the existing request deadline bounds their scheduling. In-flight calls cannot be forcibly stopped,
+but their provider timeouts still apply. See [ADR-0016](docs/adr/0016-summary-resilience.md).
 
 Development checks (all offline; no API key needed):
 
