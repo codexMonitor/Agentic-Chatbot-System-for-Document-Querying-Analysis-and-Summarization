@@ -6,13 +6,20 @@
 
 ## Phase 5 cost-study measurements
 
-Add measured results only after running the human-only steps in [the cost-study runbook](cost-study-runbook.md).
-The template is intentionally blank; no real cost-study experiments have been run.
+Measurements below are copied from the saved runs in `eval/results/cost-*.json`.
+Quality is marked `not rated` because the judge was disabled and no human ratings are recorded.
 
 | change | calls | tokens (input/output) | cost (USD) | latency (ms) | quality |
 |---|---:|---:|---:|---:|---|
-| baseline |  |  |  |  |  |
-| group size 8 → 16 |  |  |  |  |  |
-| summarize chunk size 500 → 800 |  |  |  |  |  |
-| skip chunks shorter than 450 chars |  |  |  |  |  |
-| sample ratio 1.0 → 0.5 |  |  |  |  |  |
+| baseline | 129 | 26,521 / 8,394 | 0.0289413 | 545,548.61 | not rated |
+| group size 8 → 16 | 119 | 24,746 / 7,174 | 0.0253588 | 402,961.4 | not rated |
+| summarize chunk size 500 → 800 | 73 | 20,888 / 5,176 | 0.0192064 | 198,922.75 | not rated |
+| skip chunks shorter than 450 chars | 127 | 26,587 / 9,268 | 0.0311461 | 495,650.48 | not rated |
+| sample ratio 1.0 → 0.5 | 63 | 12,994 / 4,103 | 0.0141557 | 141,800.1 | not rated |
+
+
+baseline: cov 4 / acc 4 / read 4 (mega-ampere error; LaTeX)
+group size 8 → 16: cov 4 / acc 4 / read 4 (mega-ampere error)
+summarize chunk size 500 → 800: cov 3 / acc 3 / read 3 (mega-ampere, attosecond, wrong quadrupole type; leaked instruction text)
+skip chunks shorter than 450 chars: cov 4 / acc 3 / read 2 (mega-ampere, attosecond, "exact" match; unrequested German section; bibliography noise)
+sample ratio 1.0 → 0.5: cov 3 / acc 5 / read 4 (no errors, but omits 650 nm, 13 cm and the four-orders claim)
