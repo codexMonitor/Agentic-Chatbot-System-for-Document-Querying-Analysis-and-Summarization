@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 from typing import Any, TypeVar
 
+from doc_agent.nodes._cleanup import clean_summary
 from doc_agent.nodes._utils import guard_llm_errors, reply
 from doc_agent.prompts import SUMMARIZE_CHUNK, SUMMARIZE_REDUCE
 from doc_agent.services.base import Chunk, LLMService, VectorStore
@@ -68,7 +69,7 @@ def make_summarize(
         if len(group) == 1:
             return group[0]
         bullets = "\n".join(f"- {summary}" for summary in group)
-        return llm.invoke(SUMMARIZE_REDUCE.format(partials=bullets))
+        return clean_summary(llm.invoke(SUMMARIZE_REDUCE.format(partials=bullets)))
 
     def run(state: AgentState) -> dict:
         chunks = store.all_chunks()
@@ -82,7 +83,7 @@ def make_summarize(
                 sources=[],
             )
         summaries = _parallel_map(
-            lambda chunk: llm.invoke(SUMMARIZE_CHUNK.format(chunk=chunk.text)),
+            lambda chunk: clean_summary(llm.invoke(SUMMARIZE_CHUNK.format(chunk=chunk.text))),
             summary_chunks,
             workers,
         )
