@@ -204,6 +204,23 @@ def test_ui_startup_shows_actionable_message_for_client_error(monkeypatch):
     assert "DOC_AGENT_MODE=embedded" in errors[0]
 
 
+def test_ui_reports_invalid_logging_settings(monkeypatch):
+    class StopUI(Exception):
+        pass
+
+    errors = []
+    streamlit = ModuleType("streamlit")
+    streamlit.set_page_config = lambda **kwargs: None
+    streamlit.title = lambda title: None
+    streamlit.error = errors.append
+    streamlit.stop = lambda: (_ for _ in ()).throw(StopUI())
+    monkeypatch.setitem(sys.modules, "streamlit", streamlit)
+    monkeypatch.setattr(ui_app, "load_settings", lambda: Settings(log_level="invalid"))
+    with pytest.raises(StopUI):
+        ui_app.main()
+    assert "DOC_AGENT_LOG_LEVEL" in errors[0]
+
+
 def test_embedded_ui_starts_with_fake_services(tmp_path, monkeypatch):
     pytest.importorskip("streamlit.testing.v1")
     from streamlit.testing.v1 import AppTest

@@ -223,9 +223,14 @@ def _format_thread_date(value: str | None) -> str:
 def main(client: Client | None = None) -> None:
     import streamlit as st
 
-    configure_logging(load_settings().log_level)
     st.set_page_config(page_title="Document assistant", page_icon="📚")
     st.title("Document assistant")
+
+    try:
+        configure_logging(load_settings().log_level)
+    except ValueError as error:
+        st.error(f"Could not start the document assistant: {error} Check DOC_AGENT_* settings.")
+        st.stop()
 
     if client is None and "_doc_agent_client" not in st.session_state:
         try:
