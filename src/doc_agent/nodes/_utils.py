@@ -25,8 +25,7 @@ def guard_llm_errors(name: str, fn: Callable[[AgentState], dict]) -> Callable[[A
         try:
             return fn(state)
         except LLMError as error:
-            # Only the (key-masked) error text is logged, never the prompt.
-            logger.warning("node=%s failed: %s", name, error)
+            logger.warning("node=%s failed: %s", name, type(error).__name__)
             message = (
                 SUMMARIZE_TIMEOUT
                 if name == "summarize"

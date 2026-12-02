@@ -1,10 +1,10 @@
 import argparse
-import logging
 import sys
 from pathlib import Path
 
 from doc_agent.config import load_settings
 from doc_agent.graph import build_graph
+from doc_agent.logging_config import configure_logging
 from doc_agent.services import build_services
 from doc_agent.services.errors import IndexMismatchError, LLMError
 from doc_agent.services.ingestion import ingest_file
@@ -18,15 +18,6 @@ def _use_utf8_output() -> None:
             reconfigure(encoding="utf-8", errors="replace")
 
 
-def _enable_logging() -> logging.Handler:
-    handler = logging.StreamHandler(sys.stderr)
-    handler.setFormatter(logging.Formatter("%(name)s: %(message)s"))
-    logger = logging.getLogger("doc_agent")
-    logger.addHandler(handler)
-    logger.setLevel(logging.INFO)
-    return handler
-
-
 def main(argv: list[str] | None = None) -> int:
     _use_utf8_output()
     parser = argparse.ArgumentParser(prog="doc-agent", description="Chat with your documents.")
@@ -37,20 +28,16 @@ def main(argv: list[str] | None = None) -> int:
         help="conversation id; reuse it to continue an earlier conversation (default: cli)",
     )
     parser.add_argument(
-        "-v", "--verbose", action="store_true", help="log routing decisions and node timings"
+        "-v", "--verbose", action="store_true", help="retained for compatibility"
     )
     args = parser.parse_args(argv)
 
-    handler = _enable_logging() if args.verbose else None
-    try:
-        return _run(args)
-    finally:
-        if handler is not None:
-            logging.getLogger("doc_agent").removeHandler(handler)
+    return _run(args)
 
 
 def _run(args: argparse.Namespace) -> int:
     settings = load_settings()
+    configure_logging(settings.log_level)
     try:
         services = build_services(settings)
     except (LLMError, IndexMismatchError) as error:

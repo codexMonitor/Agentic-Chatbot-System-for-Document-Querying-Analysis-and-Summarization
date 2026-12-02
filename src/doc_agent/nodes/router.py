@@ -27,7 +27,11 @@ def make_router(llm: LLMService):
             raw = llm.invoke(ROUTER.format(question=question_text(state)))
         except LLMError as error:
             # The chosen node makes its own LLM call and reports the outage to the user.
-            logger.warning("router: LLM unavailable (%s), using intent=%s", error, _DEFAULT_INTENT)
+            logger.warning(
+                "router: LLM unavailable (%s), using intent=%s",
+                type(error).__name__,
+                _DEFAULT_INTENT,
+            )
             return {"intent": _DEFAULT_INTENT}
         intent = parse_intent(raw)
         set_request_intent(intent)

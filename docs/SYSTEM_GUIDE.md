@@ -436,7 +436,7 @@ silently repaired. See [.env.example](../.env.example) for placeholders.
 | Indexed chunks and vectors | Memory store is process-local; Chroma persists in its configured local directory; Supabase persists in its remote tables ([vectorstore.py](../src/doc_agent/services/vectorstore.py): `InMemoryVectorStore`, `ChromaVectorStore`, `SupabaseVectorStore`). |
 | Conversation messages and graph state | SQLite at `Settings.checkpoint_path` by default, including context; persists if the file and thread ID are reused. Studio explicitly compiles without this application's checkpointer ([graph.py](../src/doc_agent/graph.py): `build_graph`, `sqlite_checkpointer`; [studio.py](../src/doc_agent/studio.py): `graph`). |
 | Uploaded originals | [app_service.py](../src/doc_agent/app_service.py): `DocAgentApp.upload_document` writes a basename into a new temporary directory, ingests it, and removes that temporary directory when the operation exits. It does not maintain a permanent uploads folder; indexed chunks persist separately as configured. |
-| Logs | Standard Python logging is used; CLI verbose mode configures output to stderr. No application log file is configured by these entry points ([cli.py](../src/doc_agent/cli.py): `main`; [_utils.py](../src/doc_agent/nodes/_utils.py): `timed`). |
+| Logs | CLI, API and UI configure application logs on stderr via [logging_config.py](../src/doc_agent/logging_config.py), using `DOC_AGENT_LOG_LEVEL` (default `INFO`). No application log file is configured. |
 | Evaluation results | JSON files written to the selected output location remain on disk ([runner.py](../src/doc_agent/eval/runner.py): `main`, `run_evaluation`). |
 
 To reset one indexed document, use the UI delete control or the document delete API. To reset a
@@ -556,7 +556,7 @@ the CLI must isolate the working directory and environment so a personal `.env` 
   for LangSmith, a hosted tracing service. Tracing is off by default; enabling it can send
   prompts, document text and outputs to that service. Use public or sample documents.
 - [_utils.py](../src/doc_agent/nodes/_utils.py): `timed`, `guard_llm_errors` log timings and
-  masked errors; [router.py](../src/doc_agent/nodes/router.py): `make_router` logs intent.
+  error types, not provider error text; [router.py](../src/doc_agent/nodes/router.py): `make_router` logs intent.
   External libraries and server configuration can have additional logs; inspect deployment
   logging before using sensitive data.
 - **Row-level security (RLS)** is a database rule restricting which rows a database role can
@@ -683,4 +683,4 @@ applicable later task rather than treating every historical default as current.
 | T4.5 asks for a bounded total chat wait. | [app_service.py](../src/doc_agent/app_service.py): `_DeadlineAwareLLM.invoke` checks before and after synchronous calls, but cannot interrupt a call that blocks beyond its SDK timeout. |
 | T4.7 retains Gemini as the default. | [config.py](../src/doc_agent/config.py): `Settings` uses `fake` as the code default; [container.py](../src/doc_agent/services/container.py): `available_chat_providers` orders configured Gemini first in the UI. |
 | T4.9 requires warnings when formula caches are missing. | [ingestion.py](../src/doc_agent/services/ingestion.py): `_load_xlsx_chunks` emits Python warnings, but [app_service.py](../src/doc_agent/app_service.py): `DocAgentApp.upload_document` does not return them; visible user notification is unclear. |
-| T5 work is future work under the current Phase 4 plan. | Its planned final cost study, final evaluation and hosted demo should not be assumed present merely because the specification describes them; see the actual [eval results](../eval/results) and source. |
+| Phase 5 includes a cost study, final evaluation and hosted demo. | These are not part of the current cleanup tasks; see the actual [eval results](../eval/results) and source rather than assuming they are complete. |

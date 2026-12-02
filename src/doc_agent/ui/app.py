@@ -11,14 +11,10 @@ import httpx
 
 from doc_agent.app_service import DocAgentApp, ProviderRequestError
 from doc_agent.config import Settings, load_settings
+from doc_agent.logging_config import configure_logging
 from doc_agent.services import build_services
-from doc_agent.services.errors import LLMError
+from doc_agent.services.errors import LLMError, UIClientError
 from doc_agent.services.ingestion import LOADERS
-
-
-class UIClientError(Exception):
-    """A user-facing error from the document service."""
-
 
 SUPPORTED_EXTENSIONS = tuple(sorted(suffix.removeprefix(".") for suffix in LOADERS))
 
@@ -227,6 +223,7 @@ def _format_thread_date(value: str | None) -> str:
 def main(client: Client | None = None) -> None:
     import streamlit as st
 
+    configure_logging(load_settings().log_level)
     st.set_page_config(page_title="Document assistant", page_icon="📚")
     st.title("Document assistant")
 

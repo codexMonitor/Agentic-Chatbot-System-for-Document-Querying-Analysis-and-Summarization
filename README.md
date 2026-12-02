@@ -208,7 +208,11 @@ Options:
 - `--thread <id>` (default `cli`): conversations are saved in SQLite
   (`DOC_AGENT_CHECKPOINT_DB`, default `.doc_agent_data\checkpoints.sqlite`). Restart with the same id to
   continue that conversation; use another id for a fresh one.
-- `-v` / `--verbose`: log the routing decision and `node=<name> duration_ms=<n>` for every node to stderr.
+- `-v` / `--verbose`: retained for compatibility; routing and node timings are logged at INFO.
+
+The CLI, API and UI use `DOC_AGENT_LOG_LEVEL` (`DEBUG`, `INFO`, `WARNING`, `ERROR` or
+`CRITICAL`; default `INFO`). Application logs omit provider error text, prompts and document
+contents. This setting does not configure third-party loggers or LangSmith tracing.
 
 **Follow-up questions.** Before routing, a `rewrite` step turns a follow-up such as "How long are they?"
 into a standalone question ("How long are Scrum sprints?") using the last
