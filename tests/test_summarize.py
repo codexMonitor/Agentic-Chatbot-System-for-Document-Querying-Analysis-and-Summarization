@@ -95,6 +95,26 @@ def test_empty_store_keeps_message_and_makes_no_calls():
     assert (llm.map_calls, llm.reduce_calls) == (0, 0)
 
 
+def test_minimum_content_length_can_skip_all_chunks_without_llm_calls():
+    llm = CountingLLM()
+
+    result = summarize(llm, 4, min_chunk_chars=10)
+
+    assert "minimum content length" in result["answer"]
+    assert result["context"] == []
+    assert (llm.map_calls, llm.reduce_calls) == (0, 0)
+
+
+def test_sample_ratio_reduces_map_calls_and_keeps_selected_chunks():
+    llm = CountingLLM()
+
+    result = summarize(llm, 4, sample_ratio=0.5)
+
+    assert llm.map_calls == 2
+    assert llm.reduce_calls == 1
+    assert len(result["context"]) == 2
+
+
 def test_leftover_single_summary_is_carried_up_without_an_llm_call():
     llm = CountingLLM()
     result = summarize(llm, 9, group_size=8)

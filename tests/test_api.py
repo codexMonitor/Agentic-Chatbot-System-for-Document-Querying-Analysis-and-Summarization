@@ -46,14 +46,17 @@ def test_health_upload_list_chat_and_delete(tmp_path):
             "/chat", json={"thread_id": "test-thread", "message": "What is Scrum?"}
         )
         assert response.status_code == 200
-        assert response.json() == {
-            "intent": "qa",
-            "answer": "[fake-llm:qa] Context: [1] (notes.txt#0) Scrum organizes work into sprints. "
-            "Question: What is Scrum?",
-            "sources": [{"n": 1, "source": "notes.txt", "position": 0}],
-            "provider": "fake",
-            "model": "",
-        }
+        response_body = response.json()
+        assert response_body["intent"] == "qa"
+        assert response_body["answer"] == (
+            "[fake-llm:qa] Context: [1] (notes.txt#0) Scrum organizes work into sprints. "
+            "Question: What is Scrum?"
+        )
+        assert response_body["sources"] == [{"n": 1, "source": "notes.txt", "position": 0}]
+        assert response_body["provider"] == "fake"
+        assert response_body["model"] == ""
+        assert response_body["usage"]["llm_calls"] == 2
+        assert response_body["usage"]["input_tokens"] > 0
 
         deleted = client.delete("/documents/notes.txt")
         assert deleted.status_code == 200

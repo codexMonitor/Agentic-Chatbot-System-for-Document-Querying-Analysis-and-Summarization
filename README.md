@@ -80,7 +80,9 @@ streamlit run src\doc_agent\ui\app.py
 ```
 
 The embedded UI calls `DocAgentApp` in-process and uses the same document, chat, and conversation
-history interface as HTTP mode.
+history interface as HTTP mode. After each assistant answer, a collapsed **Details** expander shows
+the LLM calls, provider-reported tokens, estimated cost when the model has complete prices in
+`docs/pricing.json`, and latency. Missing token data or TBD prices remain unavailable.
 
 **API mode (two terminals).** Set `DOC_AGENT_MODE=http`. In the first terminal, start FastAPI:
 
@@ -222,10 +224,20 @@ extra LLM call; every follow-up turn makes one more. If that call fails, the ori
 
 **Summaries of long documents.** `Summarize the document` summarizes every chunk in parallel and merges
 the summaries in groups until one remains (see [ADR-0007](docs/adr/0007-summarization-strategy.md)).
-Tune it with `DOC_AGENT_SUMMARIZE_WORKERS` (default 2) and `DOC_AGENT_SUMMARIZE_GROUP_SIZE` (default 8).
-It costs about one LLM call per chunk, so on the Gemini free tier (15 requests per minute) a document of
-100 chunks takes several minutes (about 6.5 minutes measured), but it completes with the default retry
-settings.
+Tune it with `DOC_AGENT_SUMMARIZE_GROUP_SIZE` (default 8), `DOC_AGENT_SUMMARIZE_WORKERS` (default 2),
+`DOC_AGENT_SUMMARIZE_CHUNK_SIZE` (blank inherits `DOC_AGENT_CHUNK_SIZE`), `DOC_AGENT_MIN_CHUNK_CHARS`
+(default 0, skips none), and `DOC_AGENT_SUMMARIZE_SAMPLE_RATIO` (default 1.0, includes all eligible
+chunks). The chunk-size override controls the stored chunk boundaries used by the summarizer (and
+therefore also affects retrieval chunk boundaries). The sample is deterministic and keeps chunks in
+document order. Runner flags with corresponding names override environment settings for one
+evaluation. See [the cost-study runbook](docs/cost-study-runbook.md) for controlled experiments and
+call-count formulas.
+
+The evaluation runner records calls, retry attempts, response-reported tokens, per-node totals and
+cost estimates, including embeddings when their usage and prices are known. Gemini and Anthropic
+token values come from their response usage metadata; unknown usage stays `null`. The rate table is
+in `docs/pricing.md`; fill numeric rates in `docs/pricing.json` before interpreting estimated costs.
+Unknown/TBD rates produce `null` cost and a warning.
 
 **Errors and retries.** There is exactly one retry layer: the provider adapters (chat and embeddings)
 wrap every call in `call_with_retry`; nodes add none. Rate limits (429) and temporary server errors

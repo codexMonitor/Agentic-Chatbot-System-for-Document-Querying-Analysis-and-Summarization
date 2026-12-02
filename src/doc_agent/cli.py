@@ -19,6 +19,7 @@ def _use_utf8_output() -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run the interactive document assistant command-line interface."""
     _use_utf8_output()
     parser = argparse.ArgumentParser(prog="doc-agent", description="Chat with your documents.")
     parser.add_argument("files", nargs="*", type=Path, help="documents to ingest")
@@ -48,7 +49,7 @@ def _run(args: argparse.Namespace) -> int:
             count = ingest_file(
                 path,
                 services.store,
-                settings.chunk_size,
+                settings.summarize_chunk_size or settings.chunk_size,
                 settings.chunk_overlap,
                 max_upload_mb=settings.max_upload_mb,
                 max_table_rows=settings.max_table_rows,

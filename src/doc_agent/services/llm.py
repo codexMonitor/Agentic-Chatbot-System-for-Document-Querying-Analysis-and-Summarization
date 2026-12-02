@@ -15,6 +15,7 @@ from doc_agent.services.errors import (
     mask_secrets,
     request_remaining_s,
 )
+from doc_agent.services.usage import record_llm_usage
 
 _TASK_RE = re.compile(r"### TASK: (\w+)")
 _SUMMARIZE_HINTS = ("summar", "tl;dr", "overview")
@@ -91,28 +92,34 @@ class FakeLLM:
     """Deterministic offline LLM driven by the `### TASK: <name>` header."""
 
     def invoke(self, prompt: str) -> str:
+        """Return the deterministic fake response and report its synthetic usage counts."""
         header, _, payload = prompt.partition("\n---\n")
         match = _TASK_RE.search(header)
         task = match.group(1) if match else "unknown"
         if task == "route":
             text = payload.lower()
             if _is_chat_question(payload):
-                return "chat"
-            if any(hint in text for hint in _SUMMARIZE_HINTS):
-                return "summarize"
-            if any(hint in text for hint in _ANALYSIS_HINTS):
-                return "analysis"
-            return "qa"
-        if task == "chat":
+                answer = "chat"
+            elif any(hint in text for hint in _SUMMARIZE_HINTS):
+                answer = "summarize"
+            elif any(hint in text for hint in _ANALYSIS_HINTS):
+                answer = "analysis"
+            else:
+                answer = "qa"
+        elif task == "chat":
             if not _is_chat_question(payload):
-                return "I can only help with your uploaded documents."
-            return (
-                "I can answer questions about, analyze, and summarize uploaded documents "
-                "with citations."
-            )
-        if task == "rewrite":
-            return payload.rpartition("New question:")[2].strip()
-        return f"[fake-llm:{task}] " + " ".join(payload.split())[:200]
+                answer = "I can only help with your uploaded documents."
+            else:
+                answer = (
+                    "I can answer questions about, analyze, and summarize uploaded documents "
+                    "with citations."
+                )
+        elif task == "rewrite":
+            answer = payload.rpartition("New question:")[2].strip()
+        else:
+            answer = f"[fake-llm:{task}] " + " ".join(payload.split())[:200]
+        record_llm_usage(len(prompt.split()), len(answer.split()))
+        return answer
 
 
 class GeminiLLM:
@@ -136,7 +143,10 @@ class GeminiLLM:
         )
 
     def invoke(self, prompt: str) -> str:
+        """Generate text with Gemini and record token counts reported by the response."""
         response = self._traced_generate_content(prompt)
+        usage = _usage_metadata(response) or {}
+        record_llm_usage(usage.get("input_tokens"), usage.get("output_tokens"))
         text = getattr(response, "text", None)
         if not text:
             raise LLMError(f"Gemini model '{self._model}' returned an empty response.")
@@ -212,7 +222,13 @@ class AnthropicLLM:
         return output
 
     def invoke(self, prompt: str) -> str:
+        """Generate text with Anthropic and record response usage when present."""
         response = self._traced_generate(prompt)
+        usage = getattr(response, "usage", None)
+        record_llm_usage(
+            getattr(usage, "input_tokens", None),
+            getattr(usage, "output_tokens", None),
+        )
         text = self._text(response)
         if not text:
             raise LLMError(f"Anthropic model '{self._model}' returned an empty response.")

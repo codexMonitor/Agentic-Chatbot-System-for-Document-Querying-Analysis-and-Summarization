@@ -2,11 +2,13 @@ import os
 import random
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any, TypeVar
+
+from doc_agent.services.usage import record_retry_attempt
 
 T = TypeVar("T")
 
@@ -90,7 +92,8 @@ class UIClientError(Exception):
 
 
 @contextmanager
-def request_deadline(chat_timeout_s: float, summarize_timeout_s: float):
+def request_deadline(chat_timeout_s: float, summarize_timeout_s: float) -> Iterator[None]:
+    """Set a context-local wall-clock budget for one chat request."""
     started_at = _monotonic()
     budget = _RequestBudget(
         started_at=started_at,
@@ -106,6 +109,7 @@ def request_deadline(chat_timeout_s: float, summarize_timeout_s: float):
 
 
 def set_request_intent(intent: str) -> None:
+    """Switch the active request deadline to the selected intent's timeout."""
     budget = _REQUEST_BUDGET.get()
     if budget is None:
         return
@@ -115,6 +119,7 @@ def set_request_intent(intent: str) -> None:
 
 
 def request_remaining_s() -> float | None:
+    """Return seconds until the active request deadline, or None without a deadline."""
     budget = _REQUEST_BUDGET.get()
     if budget is None:
         return None
@@ -122,6 +127,7 @@ def request_remaining_s() -> float | None:
 
 
 def ensure_request_deadline() -> None:
+    """Raise when the active request has exhausted its time budget."""
     remaining = request_remaining_s()
     if remaining is not None and remaining <= 0:
         budget = _REQUEST_BUDGET.get()
@@ -203,6 +209,8 @@ def call_with_retry(
     attempt = 0
     while True:
         ensure_request_deadline()
+        if attempt:
+            record_retry_attempt()
         try:
             result = func()
             ensure_request_deadline()

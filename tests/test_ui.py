@@ -173,6 +173,56 @@ def test_ui_timeout_must_exceed_summarize_budget():
         create_client(settings)
 
 
+def test_assistant_details_expander_shows_usage_and_latency():
+    class Container:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc_value, traceback):
+            return False
+
+    class FakeStreamlit:
+        expanded = None
+        captions = []
+
+        def chat_message(self, role):
+            return Container()
+
+        def markdown(self, text):
+            pass
+
+        def caption(self, text):
+            self.captions.append(text)
+
+        def expander(self, label, expanded):
+            assert label == "Details"
+            self.expanded = expanded
+            return Container()
+
+    streamlit = FakeStreamlit()
+    ui_app._show_message(
+        streamlit,
+        {
+            "role": "assistant",
+            "content": "Answer",
+            "provider": "fake",
+            "model": "",
+            "usage": {
+                "llm_calls": 2,
+                "input_tokens": 8,
+                "output_tokens": 3,
+                "estimated_cost_usd": None,
+                "latency_ms": 12.5,
+            },
+        },
+    )
+
+    assert streamlit.expanded is False
+    assert "LLM calls: 2" in streamlit.captions[-1]
+    assert "8 input / 3 output" in streamlit.captions[-1]
+    assert "Latency: 12.5 ms" in streamlit.captions[-1]
+
+
 def test_ui_startup_shows_actionable_message_for_client_error(monkeypatch):
     class StopUI(Exception):
         pass
