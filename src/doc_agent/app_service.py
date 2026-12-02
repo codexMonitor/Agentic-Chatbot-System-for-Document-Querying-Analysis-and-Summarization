@@ -24,7 +24,7 @@ from doc_agent.services.errors import (
 )
 from doc_agent.services.ingestion import LOADERS, ingest_file, unsupported_type_message
 from doc_agent.services.pricing import attach_costs
-from doc_agent.services.usage import UsageTracker
+from doc_agent.services.usage import SUMMARY_COUNTS, UsageTracker, add_summary_counts
 
 
 class _DeadlineAwareLLM:
@@ -134,7 +134,7 @@ class DocAgentApp:
         ):
             result = graph.invoke({"messages": [("user", message)]}, config)
         usage = attach_costs(
-            tracker.snapshot(),
+            add_summary_counts(tracker.snapshot(), result),
             selected.llm_provider,
             model_name,
             embedding_provider=self._settings.embedding_provider,
@@ -148,6 +148,7 @@ class DocAgentApp:
             "provider": selected.llm_provider,
             "model": model_name,
             "usage": usage,
+            **{key: usage[key] for key in SUMMARY_COUNTS},
         }
 
     def list_threads(self) -> list[dict[str, str | None]]:

@@ -8,6 +8,7 @@ from openpyxl import Workbook
 from doc_agent.api.main import create_app
 from doc_agent.config import Settings
 from doc_agent.services import Services
+from doc_agent.services.errors import LLMError
 from doc_agent.services.llm import FakeLLM
 from doc_agent.services.vectorstore import InMemoryVectorStore
 
@@ -62,6 +63,34 @@ def test_health_upload_list_chat_and_delete(tmp_path):
         assert deleted.status_code == 200
         assert deleted.json() == {"removed": 1}
         assert client.get("/documents").json() == {"documents": []}
+
+
+def test_summary_failure_counts_reach_api_and_do_not_leak_to_next_turn(tmp_path):
+    class PartialLLM(FakeLLM):
+        def invoke(self, prompt):
+            if "### TASK: summarize_chunk" in prompt and prompt.endswith("missing"):
+                raise LLMError("unavailable")
+            return super().invoke(prompt)
+
+    store = InMemoryVectorStore()
+    store.add("notes.txt", ["Scrum sprints", "missing"])
+    settings = Settings(
+        checkpoint_db=str(tmp_path / "checkpoints.sqlite"), summarize_retry_pause_s=0
+    )
+    with TestClient(create_app(Services(llm=PartialLLM(), store=store), settings)) as client:
+        response = client.post(
+            "/chat", json={"thread_id": "test", "message": "Summarize the document"}
+        ).json()
+        assert "Note: 1 of 2 parts could not be processed" in response["answer"]
+        for key, value in {
+            "failed_chunks": 1, "recovered_chunks": 0, "failed_merges": 0
+        }.items():
+            assert response[key] == response["usage"][key] == value
+        next_response = client.post(
+            "/chat", json={"thread_id": "test", "message": "What is Scrum?"}
+        ).json()
+        assert next_response["intent"] == "qa"
+        assert next_response["failed_chunks"] == next_response["usage"]["failed_chunks"] == 0
 
 
 def test_upload_rejects_unsupported_type(tmp_path):

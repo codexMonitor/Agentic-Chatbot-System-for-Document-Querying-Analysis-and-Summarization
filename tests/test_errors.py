@@ -150,13 +150,13 @@ def test_a_persistently_failing_call_makes_max_retries_plus_one_attempts():
     assert client.models.calls == 4
 
 
-def test_summarize_does_not_square_the_attempts():
+def test_summarize_makes_only_one_additional_bounded_attempt():
     store = InMemoryVectorStore()
     store.add("doc.txt", ["only chunk"])
     llm, client = make_llm([HttpError(429)], max_retries=2)
-    result = make_summarize(llm, store, workers=1)({"messages": []})
+    result = make_summarize(llm, store, workers=1, retry_pause_s=0)({"messages": []})
     assert result["answer"] == LLM_UNAVAILABLE
-    assert client.models.calls == 3
+    assert client.models.calls == 6
 
 
 def test_the_server_retry_delay_is_waited_out():

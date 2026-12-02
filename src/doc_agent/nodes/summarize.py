@@ -1,15 +1,22 @@
 import logging
 import math
+import time
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextvars import copy_context
 from typing import Any, TypeVar
 
 from doc_agent.nodes._backmatter import drop_back_matter
 from doc_agent.nodes._cleanup import clean_summary
-from doc_agent.nodes._utils import guard_llm_errors, reply
+from doc_agent.nodes._utils import LLM_UNAVAILABLE, SUMMARIZE_TIMEOUT, guard_llm_errors, reply
 from doc_agent.prompts import SUMMARIZE_CHUNK, SUMMARIZE_REDUCE
 from doc_agent.services.base import Chunk, LLMService, VectorStore
+from doc_agent.services.errors import (
+    LLMError,
+    ProviderAccessError,
+    RequestDeadlineExceeded,
+    request_remaining_s,
+)
 from doc_agent.state import AgentState
 
 logger = logging.getLogger(__name__)
@@ -18,16 +25,27 @@ T = TypeVar("T")
 R = TypeVar("R")
 
 
-def _parallel_map(func: Callable[[T], R], items: list[T], workers: int) -> list[R]:
-    """Like `map` on a thread pool: results keep input order and the first error stops the rest."""
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = [pool.submit(copy_context().run, func, item) for item in items]
-        try:
-            return [future.result() for future in futures]
-        except BaseException:
-            for future in futures:
-                future.cancel()
-            raise
+def _parallel_map(func: Callable[[T], R], items: list[T], workers: int) -> list[R | None]:
+    """Collect completed results in order, without waiting past the request deadline."""
+    pool = ThreadPoolExecutor(max_workers=workers)
+    futures = {pool.submit(copy_context().run, func, item): i for i, item in enumerate(items)}
+    results: list[R | None] = [None] * len(items)
+    try:
+        pending = set(futures)
+        while pending:
+            done, pending = wait(
+                pending, timeout=request_remaining_s(), return_when=FIRST_COMPLETED
+            )
+            if not done:
+                break
+            for future in done:
+                try:
+                    results[futures[future]] = future.result()
+                except RequestDeadlineExceeded:
+                    logger.warning("summarize: worker reached the request deadline")
+        return results
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
 
 def select_summary_chunks(
@@ -54,6 +72,7 @@ def make_summarize(
     min_chunk_chars: int = 0,
     sample_ratio: float = 1.0,
     skip_references: bool = False,
+    retry_pause_s: float = 20.0,
 ) -> Callable[[AgentState], dict[str, Any]]:
     """Create a node that summarizes eligible chunks and reduces their partial summaries."""
     if workers < 1:
@@ -64,19 +83,62 @@ def make_summarize(
         raise ValueError("min_chunk_chars must not be negative")
     if not 0 < sample_ratio <= 1:
         raise ValueError("sample_ratio must be greater than 0 and at most 1")
+    if not math.isfinite(retry_pause_s) or retry_pause_s < 0:
+        raise ValueError("retry_pause_s must be finite and not negative")
 
-    # `llm` already retries rate limits itself (see `call_with_retry`); a second layer here would
-    # multiply the attempts, so a worker's failure after those retries stops the summary.
-    def merge(group: list[str]) -> str:
+    def available() -> bool:
+        remaining = request_remaining_s()
+        return remaining is None or remaining > 0
+
+    def map_chunk(chunk: Chunk) -> str | None:
+        if not available():
+            return None
+        try:
+            result = clean_summary(llm.invoke(SUMMARIZE_CHUNK.format(chunk=chunk.text)))
+            if not result:
+                logger.warning("summarize: chunk returned empty output")
+            return result or None
+        except RequestDeadlineExceeded:
+            logger.warning("summarize: chunk reached the request deadline")
+            return None
+        except ProviderAccessError:
+            raise
+        except LLMError as error:
+            logger.warning("summarize: chunk failed: %s", type(error).__name__)
+            return None
+
+    def merge(group: list[str]) -> tuple[str, bool]:
         if len(group) == 1:
-            return group[0]
+            return group[0], False
         bullets = "\n".join(f"- {summary}" for summary in group)
-        return clean_summary(llm.invoke(SUMMARIZE_REDUCE.format(partials=bullets)))
+        for _ in range(2):
+            if not available():
+                break
+            try:
+                result = clean_summary(llm.invoke(SUMMARIZE_REDUCE.format(partials=bullets)))
+                if result:
+                    return result, False
+                logger.warning("summarize: merge returned empty output")
+            except RequestDeadlineExceeded:
+                logger.warning("summarize: merge reached the request deadline")
+                break
+            except ProviderAccessError:
+                raise
+            except LLMError as error:
+                logger.warning("summarize: merge failed: %s", type(error).__name__)
+        return "\n\n".join(group), True
 
     def run(state: AgentState) -> dict:
         chunks = store.all_chunks()
         if not chunks:
-            return reply("No documents have been ingested yet.", context=[], sources=[])
+            return reply(
+                "No documents have been ingested yet.",
+                context=[],
+                sources=[],
+                failed_chunks=0,
+                recovered_chunks=0,
+                failed_merges=0,
+            )
         if skip_references:
             chunks, skipped = drop_back_matter(chunks)
             logger.info("summarize: skipped %d back-matter chunks", skipped)
@@ -86,17 +148,76 @@ def make_summarize(
                 "No document chunks meet the configured minimum content length.",
                 context=[],
                 sources=[],
+                failed_chunks=0,
+                recovered_chunks=0,
+                failed_merges=0,
             )
-        summaries = _parallel_map(
-            lambda chunk: clean_summary(llm.invoke(SUMMARIZE_CHUNK.format(chunk=chunk.text))),
-            summary_chunks,
-            workers,
-        )
-        while len(summaries) > 1:
-            groups = [summaries[i : i + group_size] for i in range(0, len(summaries), group_size)]
-            logger.info("summarize: merging %d summaries into %d", len(summaries), len(groups))
-            summaries = _parallel_map(merge, groups, workers)
+        summaries = _parallel_map(map_chunk, summary_chunks, workers)
+        failed_indices = [i for i, summary in enumerate(summaries) if not summary]
+        recovered_chunks = 0
+        if failed_indices and available():
+            remaining = request_remaining_s()
+            pause = min(retry_pause_s, remaining) if remaining is not None else retry_pause_s
+            if pause:
+                time.sleep(pause)
+            if available():
+                retries = _parallel_map(
+                    map_chunk, [summary_chunks[i] for i in failed_indices], workers
+                )
+                for index, result in zip(failed_indices, retries, strict=True):
+                    if result:
+                        summaries[index] = result
+                        recovered_chunks += 1
+        failed_chunks = sum(not summary for summary in summaries)
+        parts = [summary for summary in summaries if summary]
+        failed_merges = 0
+        if not parts:
+            answer = LLM_UNAVAILABLE if available() else SUMMARIZE_TIMEOUT
+            return reply(
+                answer,
+                context=[],
+                sources=[],
+                failed_chunks=failed_chunks,
+                recovered_chunks=recovered_chunks,
+                failed_merges=failed_merges,
+            )
+        while len(parts) > 1 and available():
+            groups = [parts[i : i + group_size] for i in range(0, len(parts), group_size)]
+            logger.info("summarize: merging %d summaries into %d", len(parts), len(groups))
+            merged = _parallel_map(merge, groups, workers)
+            parts = []
+            for group, result in zip(groups, merged, strict=True):
+                if result is None:
+                    parts.append("\n\n".join(group))
+                    failed_merges += len(group) > 1
+                else:
+                    text, failed = result
+                    parts.append(text)
+                    failed_merges += failed
+        answer = "\n\n".join(parts)
+        if failed_chunks:
+            answer += (
+                f"\n\nNote: {failed_chunks} of {len(summary_chunks)} parts could not be processed "
+                "because the language model was unavailable."
+            )
+        elif not available() and (failed_merges or len(parts) > 1):
+            answer += "\n\nNote: The summary could not be fully combined within the time limit."
         # Summaries are not cited per chunk; empty sources also clear stale ones from earlier turns.
-        return reply(summaries[0], context=summary_chunks, sources=[])
+        return reply(
+            answer,
+            context=summary_chunks,
+            sources=[],
+            failed_chunks=failed_chunks,
+            recovered_chunks=recovered_chunks,
+            failed_merges=failed_merges,
+        )
 
-    return guard_llm_errors("summarize", run)
+    guarded = guard_llm_errors("summarize", run)
+
+    def run_guarded(state: AgentState) -> dict[str, Any]:
+        result = guarded(state)
+        for key in ("failed_chunks", "recovered_chunks", "failed_merges"):
+            result.setdefault(key, 0)
+        return result
+
+    return run_guarded

@@ -24,6 +24,7 @@ ENV_VARS = [
     "DOC_AGENT_CHECKPOINT_DB",
     "DOC_AGENT_SUMMARIZE_WORKERS",
     "DOC_AGENT_SUMMARIZE_GROUP_SIZE",
+    "DOC_AGENT_SUMMARIZE_RETRY_PAUSE_S",
     "DOC_AGENT_SUMMARIZE_CHUNK_SIZE",
     "DOC_AGENT_MIN_CHUNK_CHARS",
     "DOC_AGENT_SUMMARIZE_SAMPLE_RATIO",
@@ -70,6 +71,7 @@ def test_defaults():
     assert settings.llm_max_retries == 8
     assert settings.summarize_workers == 2
     assert settings.summarize_group_size == 8
+    assert settings.summarize_retry_pause_s == 20
     assert settings.summarize_chunk_size is None
     assert settings.min_chunk_chars == 0
     assert settings.summarize_sample_ratio == 1.0
@@ -96,6 +98,7 @@ def test_env_overrides_defaults(monkeypatch):
     monkeypatch.setenv("DOC_AGENT_LLM_MAX_RETRIES", "5")
     monkeypatch.setenv("DOC_AGENT_SUMMARIZE_WORKERS", "6")
     monkeypatch.setenv("DOC_AGENT_SUMMARIZE_GROUP_SIZE", "4")
+    monkeypatch.setenv("DOC_AGENT_SUMMARIZE_RETRY_PAUSE_S", "2.5")
     monkeypatch.setenv("DOC_AGENT_SUMMARIZE_CHUNK_SIZE", "250")
     monkeypatch.setenv("DOC_AGENT_MIN_CHUNK_CHARS", "80")
     monkeypatch.setenv("DOC_AGENT_SUMMARIZE_SAMPLE_RATIO", "0.5")
@@ -120,6 +123,7 @@ def test_env_overrides_defaults(monkeypatch):
     assert settings.llm_max_retries == 5
     assert settings.summarize_workers == 6
     assert settings.summarize_group_size == 4
+    assert settings.summarize_retry_pause_s == 2.5
     assert settings.summarize_chunk_size == 250
     assert settings.min_chunk_chars == 80
     assert settings.summarize_sample_ratio == 0.5
@@ -163,6 +167,8 @@ def test_hidden_sheet_setting_rejects_invalid_boolean(monkeypatch):
         ("DOC_AGENT_MIN_CHUNK_CHARS", "-1", "must not be negative"),
         ("DOC_AGENT_SUMMARIZE_SAMPLE_RATIO", "1.1", "at most 1"),
         ("DOC_AGENT_SUMMARIZE_SAMPLE_RATIO", "0", "greater than 0"),
+        ("DOC_AGENT_SUMMARIZE_RETRY_PAUSE_S", "-1", "not negative"),
+        ("DOC_AGENT_SUMMARIZE_RETRY_PAUSE_S", "nan", "finite"),
     ],
 )
 def test_summarization_settings_reject_invalid_values(monkeypatch, name, value, message):

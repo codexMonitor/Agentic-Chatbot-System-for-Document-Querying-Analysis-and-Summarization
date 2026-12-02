@@ -2,6 +2,7 @@ import json
 import sys
 from pathlib import Path
 from types import ModuleType
+from unittest.mock import MagicMock
 
 import httpx
 import pytest
@@ -221,6 +222,21 @@ def test_assistant_details_expander_shows_usage_and_latency():
     assert "LLM calls: 2" in streamlit.captions[-1]
     assert "8 input / 3 output" in streamlit.captions[-1]
     assert "Latency: 12.5 ms" in streamlit.captions[-1]
+
+
+def test_summary_note_is_shown_as_part_of_the_answer():
+    streamlit = MagicMock()
+    answer = "Partial summary.\n\nNote: 1 of 2 parts could not be processed."
+    ui_app._show_message(
+        streamlit,
+        {
+            "role": "assistant",
+            "content": answer,
+            "usage": {"failed_chunks": 1, "recovered_chunks": 0, "failed_merges": 0},
+        },
+    )
+    streamlit.markdown.assert_called_once_with(answer)
+    assert any("Unprocessed parts: 1" in str(call) for call in streamlit.caption.call_args_list)
 
 
 def test_ui_startup_shows_actionable_message_for_client_error(monkeypatch):

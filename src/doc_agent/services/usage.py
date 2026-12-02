@@ -12,6 +12,7 @@ from typing import Any
 from doc_agent.services.base import LLMService
 
 _TASK_RE = re.compile(r"### TASK: (\w+)")
+SUMMARY_COUNTS = ("failed_chunks", "recovered_chunks", "failed_merges")
 _TASK_NODES = {
     "analysis": "analysis",
     "chat": "chat",
@@ -194,6 +195,7 @@ def aggregate_usage(usages: list[dict[str, Any]]) -> dict[str, Any]:
         return sum(row.get(key) or 0 for row in rows)
 
     return {
+        **{key: sum(usage.get(key, 0) for usage in usages) for key in SUMMARY_COUNTS},
         "llm_calls": sum(usage.get("llm_calls", 0) for usage in usages),
         "retries": sum(usage.get("retries", 0) for usage in usages),
         "usage_missing_calls": sum(usage.get("usage_missing_calls", 0) for usage in usages),
@@ -217,6 +219,15 @@ def aggregate_usage(usages: list[dict[str, Any]]) -> dict[str, Any]:
             "embedding_calls",
         ),
     }
+
+
+def add_summary_counts(usage: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
+    """Attach this turn's summarize outcomes without retaining counts from earlier turns."""
+    counts = {
+        key: result.get(key, 0) if result.get("intent") == "summarize" else 0
+        for key in SUMMARY_COUNTS
+    }
+    return {**usage, **counts}
 
 
 def record_retry_attempt() -> None:

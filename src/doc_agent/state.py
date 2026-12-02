@@ -16,3 +16,6 @@ class AgentState(TypedDict, total=False):
     sources: list[dict]
     standalone_question: str
     answer: str
+    failed_chunks: int
+    recovered_chunks: int
+    failed_merges: int
