@@ -110,6 +110,7 @@ def build_graph(
             min_chunk_chars=settings.min_chunk_chars,
             sample_ratio=settings.summarize_sample_ratio,
             skip_references=settings.summarize_skip_references,
+            retry_pause_s=settings.summarize_retry_pause_s,
         ),
     )
     graph.add_edge(START, "rewrite")

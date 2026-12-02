@@ -256,6 +256,14 @@ def _show_message(st: Any, message: dict[str, Any]) -> None:
                     f"Estimated cost: {cost_text} · "
                     f"Latency: {usage.get('latency_ms', 'unavailable')} ms"
                 )
+                if any(usage.get(key, 0) for key in (
+                    "failed_chunks", "recovered_chunks", "failed_merges"
+                )):
+                    st.caption(
+                        f"Unprocessed parts: {usage.get('failed_chunks', 0)} · "
+                        f"Recovered parts: {usage.get('recovered_chunks', 0)} · "
+                        f"Merge fallbacks: {usage.get('failed_merges', 0)}"
+                    )
         sources = message.get("sources") or []
         if sources:
             with st.expander("Sources"):

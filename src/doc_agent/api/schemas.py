@@ -56,6 +56,9 @@ class ChatResponse(BaseModel):
     provider: str
     model: str
     usage: dict[str, Any] | None = None
+    failed_chunks: int = 0
+    recovered_chunks: int = 0
+    failed_merges: int = 0
 
 
 class ProviderInfo(BaseModel):

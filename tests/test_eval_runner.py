@@ -1,7 +1,13 @@
 import json
 import os
+import threading
 
-from doc_agent.eval.runner import main
+from doc_agent.config import Settings
+from doc_agent.eval.runner import main, run_evaluation
+from doc_agent.services import Services
+from doc_agent.services.errors import LLMError
+from doc_agent.services.llm import FakeLLM
+from doc_agent.services.vectorstore import InMemoryVectorStore
 
 
 def _write_dataset(path):
@@ -98,6 +104,7 @@ def test_runner_writes_offline_metrics_and_null_judge_scores(tmp_path, monkeypat
         "chunk_overlap": 10,
         "summarize_group_size": 8,
         "summarize_workers": 2,
+        "summarize_retry_pause_s": 20.0,
         "min_chunk_chars": 0,
         "summarize_sample_ratio": 1.0,
         "summarize_skip_references": False,
@@ -147,6 +154,44 @@ def test_runner_can_include_summarize_questions_offline(tmp_path, monkeypatch):
     assert output["counts"]["llm_calls_actual"] == 6
     assert output["usage"]["per_node"]["summarize"]["llm_calls"] == 1
     assert output["metrics"]["retrieval_hit_rate"] == 1
+
+
+def test_runner_records_and_aggregates_summary_outcomes(tmp_path, monkeypatch):
+    dataset, docs = _make_offline_inputs(tmp_path, monkeypatch)
+    rows = [json.loads(line) for line in dataset.read_text(encoding="utf-8").splitlines()]
+    summary_row = rows[-1]
+    dataset.write_text(json.dumps(summary_row) + "\n", encoding="utf-8")
+    (docs / "notes.txt").write_text("AAAAAAAAAABBBBBBBBBBCCCCCCCCCC", encoding="utf-8")
+
+    class PartialLLM(FakeLLM):
+        def __init__(self):
+            self.lock = threading.Lock()
+            self.c_calls = 0
+
+        def invoke(self, prompt):
+            if "### TASK: summarize_chunk" in prompt:
+                if prompt.endswith("BBBBBBBBBB"):
+                    raise LLMError("unavailable")
+                if prompt.endswith("CCCCCCCCCC"):
+                    with self.lock:
+                        self.c_calls += 1
+                        if self.c_calls == 1:
+                            raise LLMError("unavailable")
+            if "### TASK: summarize_reduce" in prompt:
+                raise LLMError("unavailable")
+            return super().invoke(prompt)
+
+    output = run_evaluation(
+        dataset, docs,
+        Settings(chunk_size=10, chunk_overlap=0, summarize_retry_pause_s=0),
+        out_path=tmp_path / "output.json",
+        include_summarize=True,
+        services=Services(llm=PartialLLM(), store=InMemoryVectorStore()),
+    )
+    row = output["results"][0]
+    for key in ("failed_chunks", "recovered_chunks", "failed_merges"):
+        assert row[key] == row["usage"][key] == output["usage"][key] == 1
+    assert "Note: 1 of 3 parts" in row["answer"]
 
 
 def test_runner_group_size_and_sample_ratio_change_fake_call_counts(tmp_path, monkeypatch):

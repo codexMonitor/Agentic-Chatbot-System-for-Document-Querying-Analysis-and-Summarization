@@ -20,7 +20,12 @@ from doc_agent.services import Services, build_services
 from doc_agent.services.base import Chunk
 from doc_agent.services.ingestion import LOADERS, load_file_chunks
 from doc_agent.services.pricing import attach_costs
-from doc_agent.services.usage import UsageTracker, aggregate_usage
+from doc_agent.services.usage import (
+    SUMMARY_COUNTS,
+    UsageTracker,
+    add_summary_counts,
+    aggregate_usage,
+)
 
 _REQUIRED_FIELDS = {
     "id",
@@ -271,8 +276,9 @@ def run_evaluation(
                     {"configurable": {"thread_id": f"eval-{row['id']}"}},
                 )
             latency_ms = (time.perf_counter() - start) * 1000
+            snapshot = add_summary_counts(tracker.snapshot(), result)
             question_usage = attach_costs(
-                tracker.snapshot(),
+                snapshot,
                 settings.llm_provider,
                 settings.anthropic_model
                 if settings.llm_provider == "anthropic"
@@ -281,7 +287,7 @@ def run_evaluation(
                 embedding_model=settings.embedding_model,
             )
             question_usage["latency_ms"] = round(latency_ms, 2)
-            usage_snapshots.append(tracker.snapshot())
+            usage_snapshots.append(snapshot)
             chunks = result.get("context") or []
             sources = result.get("sources") or []
             result_row = {
@@ -299,6 +305,7 @@ def run_evaluation(
                 "sources": sources,
                 "latency_ms": round(latency_ms, 2),
                 "usage": question_usage,
+                **{key: snapshot[key] for key in SUMMARY_COUNTS},
             }
             if "key_facts" in row:
                 result_row["key_facts"] = row["key_facts"]
@@ -329,6 +336,7 @@ def run_evaluation(
             "chunk_overlap": settings.chunk_overlap,
             "summarize_group_size": settings.summarize_group_size,
             "summarize_workers": settings.summarize_workers,
+            "summarize_retry_pause_s": settings.summarize_retry_pause_s,
             "min_chunk_chars": settings.min_chunk_chars,
             "summarize_sample_ratio": settings.summarize_sample_ratio,
             "summarize_skip_references": settings.summarize_skip_references,

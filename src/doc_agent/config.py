@@ -1,3 +1,4 @@
+import math
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -36,6 +37,7 @@ class Settings:
     llm_max_retries: int = 8
     summarize_workers: int = 2
     summarize_group_size: int = 8
+    summarize_retry_pause_s: float = 20.0
     summarize_chunk_size: int | None = None
     min_chunk_chars: int = 0
     summarize_sample_ratio: float = 1.0
@@ -73,6 +75,11 @@ def load_settings() -> Settings:
     summarize_sample_ratio = float(
         env.get("DOC_AGENT_SUMMARIZE_SAMPLE_RATIO", defaults.summarize_sample_ratio)
     )
+    summarize_retry_pause_s = float(
+        env.get("DOC_AGENT_SUMMARIZE_RETRY_PAUSE_S", defaults.summarize_retry_pause_s)
+    )
+    if not math.isfinite(summarize_retry_pause_s) or summarize_retry_pause_s < 0:
+        raise ValueError("DOC_AGENT_SUMMARIZE_RETRY_PAUSE_S must be finite and not negative")
     if summarize_chunk_size is not None and summarize_chunk_size <= 0:
         raise ValueError("DOC_AGENT_SUMMARIZE_CHUNK_SIZE must be positive")
     if min_chunk_chars < 0:
@@ -107,6 +114,7 @@ def load_settings() -> Settings:
         summarize_group_size=int(
             env.get("DOC_AGENT_SUMMARIZE_GROUP_SIZE", defaults.summarize_group_size)
         ),
+        summarize_retry_pause_s=summarize_retry_pause_s,
         summarize_chunk_size=summarize_chunk_size,
         min_chunk_chars=min_chunk_chars,
         summarize_sample_ratio=summarize_sample_ratio,

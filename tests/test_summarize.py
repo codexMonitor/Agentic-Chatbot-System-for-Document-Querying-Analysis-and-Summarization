@@ -5,7 +5,13 @@ import pytest
 
 from doc_agent.config import Settings
 from doc_agent.nodes.summarize import make_summarize
-from doc_agent.services.errors import LLMError, call_with_retry
+from doc_agent.services.errors import (
+    LLMError,
+    ProviderAccessError,
+    call_with_retry,
+    request_deadline,
+    set_request_intent,
+)
 from doc_agent.services.llm import GeminiLLM
 from doc_agent.services.vectorstore import InMemoryVectorStore
 
@@ -130,15 +136,16 @@ def test_retryable_failure_in_one_worker_does_not_abort_the_summary(monkeypatch)
     assert result["answer"].split() == [f"Schunk-{i:03d}" for i in range(100)]
 
 
-def test_the_node_adds_no_retry_layer_of_its_own():
+def test_failed_chunk_is_recovered_after_map_phase():
     inner = CountingLLM(fail_once_on="chunk-003")
-    result = summarize(inner, 10, workers=1)
-    assert (
-        "unavailable" in result["answer"]
-    )  # a node-level retry would have recovered from the one failure
+    result = summarize(inner, 10, workers=4, retry_pause_s=0)
+    assert result["answer"].split() == [f"Schunk-{i:03d}" for i in range(10)]
+    assert result["failed_chunks"] == 0
+    assert result["recovered_chunks"] == 1
+    assert result["failed_merges"] == 0
 
 
-def test_non_retryable_error_becomes_a_friendly_answer_and_cancels_pending_work():
+def test_all_failed_chunks_keep_the_friendly_answer():
     class Broken:
         calls = 0
 
@@ -146,10 +153,158 @@ def test_non_retryable_error_becomes_a_friendly_answer_and_cancels_pending_work(
             Broken.calls += 1
             raise LLMError("API key rejected")
 
-    result = summarize(Broken(), 50, workers=1)
+    result = summarize(Broken(), 5, workers=1, retry_pause_s=0)
     assert "unavailable" in result["answer"]
     assert result["sources"] == []
-    assert Broken.calls < 50
+    assert result["failed_chunks"] == 5
+    assert Broken.calls == 10
+
+
+def test_permanent_chunk_failure_returns_ordered_partial_summary():
+    class BrokenChunk(CountingLLM):
+        def invoke(self, prompt):
+            if prompt.endswith("chunk-001"):
+                raise LLMError("unavailable")
+            return super().invoke(prompt)
+
+    result = summarize(BrokenChunk(), 3, workers=3, retry_pause_s=0)
+    assert result["answer"] == (
+        "Schunk-000 Schunk-002\n\n"
+        "Note: 1 of 3 parts could not be processed because the language model was unavailable."
+    )
+    assert result["failed_chunks"] == 1
+    assert result["recovered_chunks"] == 0
+
+
+def test_failed_merge_falls_back_to_ordered_inputs():
+    class BrokenMerge(CountingLLM):
+        failures = 0
+
+        def invoke(self, prompt):
+            if "### TASK: summarize_reduce" in prompt:
+                self.failures += 1
+                raise LLMError("unavailable")
+            return super().invoke(prompt)
+
+    llm = BrokenMerge()
+    result = summarize(llm, 3, workers=3, retry_pause_s=0)
+    assert result["answer"] == "Schunk-000\n\nSchunk-001\n\nSchunk-002"
+    assert result["failed_merges"] == 1
+    assert llm.failures == 2
+
+
+def test_merge_recovers_on_extra_attempt():
+    class FlakyMerge(CountingLLM):
+        failures = 0
+
+        def invoke(self, prompt):
+            if "### TASK: summarize_reduce" in prompt and not self.failures:
+                self.failures += 1
+                raise LLMError("unavailable")
+            return super().invoke(prompt)
+
+    result = summarize(FlakyMerge(), 3, retry_pause_s=0)
+    assert result["answer"] == "Schunk-000 Schunk-001 Schunk-002"
+    assert result["failed_merges"] == 0
+
+
+def test_deadline_returns_completed_work_without_waiting_for_blocked_worker():
+    blocked = threading.Event()
+    release = threading.Event()
+
+    class SlowLLM(CountingLLM):
+        def invoke(self, prompt):
+            if prompt.endswith("chunk-001"):
+                blocked.set()
+                release.wait(5)
+            return super().invoke(prompt)
+
+    try:
+        with request_deadline(chat_timeout_s=1, summarize_timeout_s=0.2):
+            set_request_intent("summarize")
+            start = time.monotonic()
+            result = summarize(SlowLLM(), 2, workers=2, retry_pause_s=0)
+            elapsed = time.monotonic() - start
+        assert blocked.is_set()
+        assert elapsed < 1
+        assert result["answer"] == (
+            "Schunk-000\n\n"
+            "Note: 1 of 2 parts could not be processed because the language model was unavailable."
+        )
+        assert result["failed_chunks"] == 1
+    finally:
+        release.set()
+
+
+def test_deadline_during_pause_skips_retry_and_returns_partial(monkeypatch):
+    now = [0.0]
+    monkeypatch.setattr("doc_agent.services.errors._monotonic", lambda: now[0])
+    sleeps = []
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        now[0] += seconds
+
+    monkeypatch.setattr("doc_agent.nodes.summarize.time.sleep", sleep)
+
+    class BrokenChunk(CountingLLM):
+        def invoke(self, prompt):
+            if prompt.endswith("chunk-001"):
+                raise LLMError("unavailable")
+            return super().invoke(prompt)
+
+    with request_deadline(chat_timeout_s=2, summarize_timeout_s=2):
+        set_request_intent("summarize")
+        result = summarize(BrokenChunk(), 2, workers=2, retry_pause_s=20)
+    assert sleeps == [2]
+    assert result["failed_chunks"] == 1
+    assert result["recovered_chunks"] == 0
+    assert result["answer"].startswith("Schunk-000\n\nNote:")
+
+
+def test_deadline_during_merge_keeps_all_completed_parts():
+    release = threading.Event()
+
+    class SlowMerge(CountingLLM):
+        def invoke(self, prompt):
+            if "### TASK: summarize_reduce" in prompt:
+                release.wait(5)
+            return super().invoke(prompt)
+
+    try:
+        with request_deadline(chat_timeout_s=1, summarize_timeout_s=0.2):
+            set_request_intent("summarize")
+            result = summarize(SlowMerge(), 3, workers=2, retry_pause_s=0)
+        assert result["answer"].startswith("Schunk-000\n\nSchunk-001\n\nSchunk-002")
+        assert "could not be fully combined" in result["answer"]
+        assert result["failed_chunks"] == 0
+        assert result["failed_merges"] == 1
+    finally:
+        release.set()
+
+
+def test_empty_map_outputs_keep_the_friendly_answer():
+    class Empty:
+        def invoke(self, prompt):
+            return ""
+
+    result = summarize(Empty(), 2, retry_pause_s=0)
+    assert "unavailable" in result["answer"]
+    assert result["failed_chunks"] == 2
+
+
+def test_provider_access_errors_do_not_get_retried():
+    class Denied:
+        calls = 0
+
+        def invoke(self, prompt):
+            self.calls += 1
+            raise ProviderAccessError("access denied")
+
+    llm = Denied()
+    result = summarize(llm, 1, workers=1, retry_pause_s=0)
+    assert "unavailable" in result["answer"]
+    assert llm.calls == 1
 
 
 @pytest.mark.parametrize(("workers", "group_size"), [(0, 8), (2, 1)])
