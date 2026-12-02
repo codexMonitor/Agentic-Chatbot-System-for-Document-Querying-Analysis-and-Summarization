@@ -27,6 +27,7 @@ _TASK_NODES = {
 class _LLMCall:
     node: str
     retry: bool = False
+    responded: bool = False
     input_tokens: int | None = None
     output_tokens: int | None = None
 
@@ -112,11 +113,12 @@ class UsageTracker:
     def record_llm_usage(
         self, input_tokens: int | None, output_tokens: int | None
     ) -> None:
-        """Attach response-reported token counts to the active provider attempt."""
+        """Attach token counts to the active attempt and mark it as answered."""
         active = _ACTIVE_LLM_CALL.get()
         if active is not None and active[0] is self:
             with self._lock:
                 call = self._llm_calls[active[1]]
+                call.responded = True
                 call.input_tokens = input_tokens
                 call.output_tokens = output_tokens
 
@@ -138,14 +140,16 @@ class UsageTracker:
         return {
             "llm_calls": len(llm_calls),
             "retries": sum(call.retry for call in llm_calls),
-            "input_tokens": _token_total([call.input_tokens for call in llm_calls]),
-            "output_tokens": _token_total([call.output_tokens for call in llm_calls]),
+            "input_tokens": _llm_total(llm_calls, "input_tokens"),
+            "output_tokens": _llm_total(llm_calls, "output_tokens"),
+            "usage_missing_calls": _missing_usage(llm_calls),
             "per_node": {
                 node: {
                     "llm_calls": len(calls),
                     "retries": sum(call.retry for call in calls),
-                    "input_tokens": _token_total([call.input_tokens for call in calls]),
-                    "output_tokens": _token_total([call.output_tokens for call in calls]),
+                    "input_tokens": _llm_total(calls, "input_tokens"),
+                    "output_tokens": _llm_total(calls, "output_tokens"),
+                    "usage_missing_calls": _missing_usage(calls),
                 }
                 for node, calls in sorted(by_node.items())
             },
@@ -155,6 +159,16 @@ class UsageTracker:
                 [call.input_tokens for call in embedding_calls]
             ),
         }
+
+
+def _missing_usage(calls: list[_LLMCall]) -> int:
+    return sum(call.responded and call.input_tokens is None for call in calls)
+
+
+def _llm_total(calls: list[_LLMCall], field: str) -> int | None:
+    # Attempts that returned no response are not billed, so they count as 0 tokens.
+    values = [getattr(call, field) for call in calls if call.responded]
+    return _token_total(values)
 
 
 def _token_total(values: list[int | None]) -> int | None:
@@ -182,12 +196,14 @@ def aggregate_usage(usages: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "llm_calls": sum(usage.get("llm_calls", 0) for usage in usages),
         "retries": sum(usage.get("retries", 0) for usage in usages),
+        "usage_missing_calls": sum(usage.get("usage_missing_calls", 0) for usage in usages),
         "input_tokens": token_sum("input_tokens", usages, "llm_calls"),
         "output_tokens": token_sum("output_tokens", usages, "llm_calls"),
         "per_node": {
             node: {
                 "llm_calls": sum(row.get("llm_calls", 0) for row in rows),
                 "retries": sum(row.get("retries", 0) for row in rows),
+                "usage_missing_calls": sum(row.get("usage_missing_calls", 0) for row in rows),
                 "input_tokens": token_sum("input_tokens", rows, "llm_calls"),
                 "output_tokens": token_sum("output_tokens", rows, "llm_calls"),
             }
