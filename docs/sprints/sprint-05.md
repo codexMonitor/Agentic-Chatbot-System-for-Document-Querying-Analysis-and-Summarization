@@ -7,7 +7,7 @@ document assistant's existing behavior.
 
 ## Planned
 
-- [x] T5.1 Refactor.
+- [ ] T5.1 Refactor (partial: the wider public API still needs a documentation and typing sweep).
 - [x] T5.2 Logging and errors.
 - [x] T5.5 Diagrams from code.
 
@@ -16,6 +16,8 @@ Other Phase 5 tasks are outside this work.
 ## Done
 
 - T5.1: Share the common cited-answer path and document and type the affected node factories.
+- T5.1 remains incomplete: public functions and classes outside the affected factories have not
+  received the requested comprehensive type-hint and docstring review.
 - T5.2: Centralize logging for the entry points and application error types; omit provider error
   details from node logs.
 - T5.5: Document the architecture and ingestion pipeline and verify the graph exporter offline.
