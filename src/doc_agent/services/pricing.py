@@ -81,6 +81,7 @@ def attach_costs(
         else:
             embedding_cost = usage["embedding_input_tokens"] * float(input_rate) / 1_000_000
     result["embedding_estimated_cost_usd"] = embedding_cost
+    result["llm_estimated_cost_usd"] = llm_cost
     result["estimated_cost_usd"] = (
         llm_cost + embedding_cost
         if llm_cost is not None and embedding_cost is not None

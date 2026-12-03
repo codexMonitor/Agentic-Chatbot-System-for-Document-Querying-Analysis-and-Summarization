@@ -198,6 +198,7 @@ def aggregate_usage(usages: list[dict[str, Any]]) -> dict[str, Any]:
         **{key: sum(usage.get(key, 0) for usage in usages) for key in SUMMARY_COUNTS},
         "llm_calls": sum(usage.get("llm_calls", 0) for usage in usages),
         "retries": sum(usage.get("retries", 0) for usage in usages),
+        "language_retries": sum(usage.get("language_retries", 0) for usage in usages),
         "usage_missing_calls": sum(usage.get("usage_missing_calls", 0) for usage in usages),
         "input_tokens": token_sum("input_tokens", usages, "llm_calls"),
         "output_tokens": token_sum("output_tokens", usages, "llm_calls"),
@@ -227,6 +228,8 @@ def add_summary_counts(usage: dict[str, Any], result: dict[str, Any]) -> dict[st
         key: result.get(key, 0) if result.get("intent") == "summarize" else 0
         for key in SUMMARY_COUNTS
     }
+    answered = result.get("intent") in ("qa", "analysis")
+    counts["language_retries"] = result.get("language_retries", 0) if answered else 0
     return {**usage, **counts}
 
 

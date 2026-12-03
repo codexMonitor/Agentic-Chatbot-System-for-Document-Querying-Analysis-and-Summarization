@@ -344,3 +344,45 @@ def test_run_cost_includes_priced_llm_and_embedding_usage(tmp_path):
     assert result["per_node"]["qa"]["estimated_cost_usd"] == pytest.approx(0.00004)
     assert result["embedding_estimated_cost_usd"] == pytest.approx(0.000027)
     assert result["estimated_cost_usd"] == pytest.approx(0.000067)
+
+
+def test_llm_cost_is_reported_when_embedding_tokens_are_unreported(tmp_path):
+    pricing_path = tmp_path / "pricing.json"
+    pricing_path.write_text(
+        json.dumps(
+            [
+                {
+                    "provider": "fake",
+                    "model": "llm",
+                    "input_usd_per_million": 2,
+                    "output_usd_per_million": 4,
+                },
+                {
+                    "provider": "fake",
+                    "model": "embedder",
+                    "input_usd_per_million": 3,
+                    "output_usd_per_million": None,
+                },
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    result = attach_costs(
+        {
+            "llm_calls": 1,
+            "input_tokens": 10,
+            "output_tokens": 5,
+            "embedding_calls": 1,
+            "embedding_input_tokens": None,
+            "per_node": {"qa": {"llm_calls": 1, "input_tokens": 10, "output_tokens": 5}},
+        },
+        "fake",
+        "llm",
+        embedding_provider="fake",
+        embedding_model="embedder",
+        pricing_path=pricing_path,
+    )
+
+    assert result["estimated_cost_usd"] is None
+    assert result["llm_estimated_cost_usd"] == pytest.approx(0.00004)
