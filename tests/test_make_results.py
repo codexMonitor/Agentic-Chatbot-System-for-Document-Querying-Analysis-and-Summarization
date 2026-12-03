@@ -85,6 +85,7 @@ def test_make_results_reports_json_metrics_missing_values_and_command(tmp_path):
     assert "## Differences between the runs" in report
     assert "`summarize_skip_references`: `n/a` → `true`" in report
     assert "## How to reproduce" in report
+    assert "does not record the embedding provider/model" in report
     assert "$env:DOC_AGENT_SUMMARIZE_GROUP_SIZE = \"16\"" in report
     assert "$env:DOC_AGENT_SUMMARIZE_SKIP_REFERENCES = \"true\"" in report
     assert (
