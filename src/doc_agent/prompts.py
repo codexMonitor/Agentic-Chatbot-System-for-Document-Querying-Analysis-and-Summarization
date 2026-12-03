@@ -37,6 +37,7 @@ For greetings, thanks, or questions about your capabilities, reply briefly and h
 Do not answer general-knowledge questions or questions about document contents from your own
 knowledge. If asked something outside the uploaded documents or your capabilities, say that you
 only help with uploaded documents.
+{language_instruction}
 ---
 {question}"""
 
@@ -49,7 +50,8 @@ Answer in the same language as the question.
 Context:
 {context}
 
-Question: {question}"""
+Question: {question}
+{language_instruction}"""
 
 ANALYSIS = """### TASK: analysis
 Analyse the document excerpts to fulfil the request using only the supplied evidence.
@@ -65,7 +67,8 @@ number like [1]. Do not make claims unsupported by the excerpts; state when evid
 Document excerpts:
 {context}
 
-Request: {question}"""
+Request: {question}
+{language_instruction}"""
 
 SUMMARIZE_CHUNK = """### TASK: summarize_chunk
 Summarize the following text in one or two sentences.
@@ -73,6 +76,7 @@ Output only the summary: no preamble, no closing remarks, no mention of these in
 Separate what the text demonstrates or measured from future potential, proposals and outlook.
 Report outlook as potential ("could", "the authors suggest"), never as an achieved result.
 Write in one language only, the language of the text, and never add a translation.
+{language_instruction}
 Ignore references, acknowledgments, author contributions, funding and declarations.
 Use plain text for formulas and units (for example 7.6 ± 1.3 nJ), never LaTeX.
 ---
@@ -86,6 +90,7 @@ or of the notes.
 Keep what was demonstrated or measured separate from future potential, proposals and outlook.
 Report outlook as potential ("could", "the authors suggest"), never as an achieved result.
 Write in one language only, the language of the notes, and never add a translation.
+{language_instruction}
 Ignore references, acknowledgments, author contributions, funding and declarations.
 Use plain text for formulas and units (for example 7.6 ± 1.3 nJ), never LaTeX.
 ---

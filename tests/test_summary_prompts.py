@@ -37,7 +37,11 @@ def test_summary_prompts_do_not_ask_for_a_language_statement_or_mention_partial_
 
 
 def test_fake_llm_still_answers_formatted_summary_prompts():
-    chunk = FakeLLM().invoke(SUMMARIZE_CHUNK.format(chunk="alpha beta"))
-    reduce = FakeLLM().invoke(SUMMARIZE_REDUCE.format(partials="- one\n- two"))
+    chunk = FakeLLM().invoke(
+        SUMMARIZE_CHUNK.format(chunk="alpha beta", language_instruction="Write in English.")
+    )
+    reduce = FakeLLM().invoke(
+        SUMMARIZE_REDUCE.format(partials="- one\n- two", language_instruction="Write in English.")
+    )
     assert chunk.startswith("[fake-llm:summarize_chunk]")
     assert reduce.startswith("[fake-llm:summarize_reduce]")

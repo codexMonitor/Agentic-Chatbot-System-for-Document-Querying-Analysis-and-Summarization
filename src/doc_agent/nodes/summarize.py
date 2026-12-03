@@ -8,6 +8,11 @@ from typing import Any, TypeVar
 
 from doc_agent.nodes._backmatter import drop_back_matter
 from doc_agent.nodes._cleanup import clean_summary
+from doc_agent.nodes._language import (
+    ENGLISH,
+    detect_document_language,
+    summary_instruction,
+)
 from doc_agent.nodes._utils import LLM_UNAVAILABLE, SUMMARIZE_TIMEOUT, guard_llm_errors, reply
 from doc_agent.prompts import SUMMARIZE_CHUNK, SUMMARIZE_REDUCE
 from doc_agent.services.base import Chunk, LLMService, VectorStore
@@ -90,11 +95,19 @@ def make_summarize(
         remaining = request_remaining_s()
         return remaining is None or remaining > 0
 
+    instruction = {"text": summary_instruction(ENGLISH)}
+
     def map_chunk(chunk: Chunk) -> str | None:
         if not available():
             return None
         try:
-            result = clean_summary(llm.invoke(SUMMARIZE_CHUNK.format(chunk=chunk.text)))
+            result = clean_summary(
+                llm.invoke(
+                    SUMMARIZE_CHUNK.format(
+                        chunk=chunk.text, language_instruction=instruction["text"]
+                    )
+                )
+            )
             if not result:
                 logger.warning("summarize: chunk returned empty output")
             return result or None
@@ -115,7 +128,13 @@ def make_summarize(
             if not available():
                 break
             try:
-                result = clean_summary(llm.invoke(SUMMARIZE_REDUCE.format(partials=bullets)))
+                result = clean_summary(
+                    llm.invoke(
+                        SUMMARIZE_REDUCE.format(
+                            partials=bullets, language_instruction=instruction["text"]
+                        )
+                    )
+                )
                 if result:
                     return result, False
                 logger.warning("summarize: merge returned empty output")
@@ -152,6 +171,9 @@ def make_summarize(
                 recovered_chunks=0,
                 failed_merges=0,
             )
+        step = max(1, len(summary_chunks) // 5)
+        sample = " ".join(chunk.text[:500] for chunk in summary_chunks[::step])
+        instruction["text"] = summary_instruction(detect_document_language(sample))
         summaries = _parallel_map(map_chunk, summary_chunks, workers)
         failed_indices = [i for i, summary in enumerate(summaries) if not summary]
         recovered_chunks = 0

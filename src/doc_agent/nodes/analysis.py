@@ -13,7 +13,12 @@ def make_analysis(llm: LLMService, store: VectorStore, k: int = 8) -> Callable[[
         question = question_text(state)
         chunks = store.search(question, k) or store.all_chunks()[:k]
         if not chunks:
-            return reply("No documents have been ingested yet.", context=[], sources=[])
+            return reply(
+                "No documents have been ingested yet.",
+                context=[],
+                sources=[],
+                language_retries=0,
+            )
         return answer_with_sources(llm, ANALYSIS, question, chunks, "analysis")
 
     return guard_llm_errors("analysis", run)
