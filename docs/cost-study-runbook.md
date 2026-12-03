@@ -1,9 +1,15 @@
 # Cost-study runbook (human-run experiments)
 
-These commands are for the human to run, one document and one change at a time. They are
-documentation only; the experiments have not been run. Use the existing physics-paper PDF and the
-one-row summary dataset. The PowerShell commands copy the PDF into a temporary directory so the
-evaluation runner sees exactly one document.
+These commands are for the human to run, one document and one change at a time. No new experiments
+are run by this documentation update; historical measurements are recorded in
+[docs/experiments.md](experiments.md). Use the existing physics-paper PDF and the one-row summary
+dataset. The PowerShell commands copy the PDF into a temporary directory so the evaluation runner
+sees exactly one document.
+
+Current defaults are group size 16 and skip references enabled. The historical experiment rows used
+the old defaults (group size 8 and skip references disabled) unless a command explicitly overrides
+them; the follow-up run with `--summarize-skip-references` used the new reference-skipping behavior.
+These results are retained as recorded and were not rerun when the defaults changed.
 
 ## Setup and call-count formula
 
