@@ -1,0 +1,624 @@
+{
+  "schema_version": 1,
+  "settings": {
+    "chunk_size": 500,
+    "summarize_chunk_size": 500,
+    "chunk_overlap": 50,
+    "summarize_group_size": 16,
+    "summarize_workers": 2,
+    "summarize_retry_pause_s": 20.0,
+    "min_chunk_chars": 0,
+    "summarize_sample_ratio": 1.0,
+    "summarize_skip_references": false,
+    "k": 4,
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "vector_store": "memory",
+    "docs": "C:\\Users\\Duy\\AppData\\Local\\Temp\\doc-agent-cost-study-docs"
+  },
+  "counts": {
+    "dataset_rows": 1,
+    "run": 1,
+    "skipped": 0,
+    "skipped_chunks": 0,
+    "llm_calls_expected": 105,
+    "llm_calls_actual": 118
+  },
+  "usage": {
+    "failed_chunks": 0,
+    "recovered_chunks": 0,
+    "failed_merges": 0,
+    "llm_calls": 118,
+    "retries": 13,
+    "usage_missing_calls": 0,
+    "input_tokens": 36570,
+    "output_tokens": 9133,
+    "per_node": {
+      "router": {
+        "llm_calls": 1,
+        "retries": 0,
+        "usage_missing_calls": 0,
+        "input_tokens": 319,
+        "output_tokens": 2,
+        "estimated_cost_usd": 0.00010070000000000001
+      },
+      "summarize": {
+        "llm_calls": 117,
+        "retries": 13,
+        "usage_missing_calls": 0,
+        "input_tokens": 36251,
+        "output_tokens": 9131,
+        "estimated_cost_usd": 0.033702800000000005
+      }
+    },
+    "embedding_calls": 0,
+    "embedding_retries": 0,
+    "embedding_input_tokens": 0,
+    "embedding_estimated_cost_usd": 0.0,
+    "estimated_cost_usd": 0.03380350000000001,
+    "skipped_chunks": 0
+  },
+  "metrics": {
+    "intent_accuracy": 1.0,
+    "retrieval_hit_rate": 1.0,
+    "invalid_citation_rate": 0.0,
+    "avg_latency_ms": {
+      "per_question": 329261.3,
+      "per_node": {
+        "rewrite": 0.0,
+        "router": 1279.0,
+        "summarize": 327883.0
+      }
+    },
+    "key_fact_answer_rate": null,
+    "key_fact_context_rate": null,
+    "faithfulness": null,
+    "answer_relevance": null,
+    "context_relevance": null
+  },
+  "judge": {
+    "status": "disabled",
+    "reason": "--judge was not set"
+  },
+  "results": [
+    {
+      "id": "summary-cost-study",
+      "question": "Summarize the document.",
+      "reference_answer": "A concise summary of the study document.",
+      "source_docs": [
+        "2611.13436v1.pdf"
+      ],
+      "expected_intent": "summarize",
+      "intent": "summarize",
+      "answer": "A compact plasma wakefield acceleration compression technique was demonstrated using a chirp-and-compress strategy on relativistic electron bunches. The SPARC LAB photoinjector generated driver and witness bunches (with energies around 96 MeV, charges of 500 pC and 20 pC, and RMS durations of 500 fs and 30 fs, respectively) using a copper cathode photoemission and velocity-bunching acceleration setup driven by two ultra-short blue laser pulses. These bunches were focused into a 13-cm-long LEXAN capillary plasma source with a 2 mm diameter hole, which ionized nitrogen gas from a high-speed solenoid valve. A pre-ionizing laser reduced timing jitter to a few nanoseconds, and plasma density was determined via Stark broadening of H beta Balmer lines.\n\nThe drive bunch excited a large-amplitude wakefield, accelerating the witness bunch in its accelerating phase and imparting a strong longitudinal energy chirp. Experiments demonstrated the acceleration of the witness bunch to a mean energy of 106.1 MeV with an RMS energy spread of 1.6 ± 0.2 MeV at a plasma density of 2.7x10^15 cm^-3, and up to 109.9 MeV with an RMS projected energy spread ranging from 1.03 MeV to 5.01 MeV across different densities. Measurements and simulations determined that the witness bunch acquired an energy chirp ranging from 0.12 to 0.56 MeV/um at the plasma exit, generating mega-ampere peak current electron bunches at the attosecond scale with multi-teravolt-per-meter peak electric fields. \n\nA meter-scale bunch compressor using weakly bending dipoles with a peak magnetic field of roughly 20 mT and an R56 matching the inverse of the bunch chirp compressed the beam by an order of magnitude. A 5.75-m transfer line with quadrupole triplets and a four-magnet chicane transported the beam and acted as a spectrometer, producing a maximum horizontal electron beam deviation of 12 mm for energies up to 200 MeV. Without plasma, the witness bunch failed to acquire a significant energy chirp or compression.\n\nLongitudinal dispersion was measured via coherent transition radiation (CTR) emitted when the compressed bunch hit an aluminum foil, recorded with a pyroelectric sensor, and quantified across multiple shots by removing outliers, subtracting driver-only backgrounds, and scaling differences to relate signal variations to the bunching factor. Coherent undulator radiation spectra were captured using an aluminum target and a grating spectrometer by transporting the compressed 20 pC beam through a 77-period planar undulator module operating at 106 MeV and K = 1.4. The system demonstrated a wide radiation spectrum centered at 665 nm with an RMS bandwidth of 59 nm, matching single microbunch coherent emission over a few-period undulator. The experiment generated a measured 7.6 ± 1.3 nJ photon pulse at the exit of the single undulator module, which matched the simulated free-electron laser total pulse energy of 8.1 nJ and was about four orders of magnitude greater than prior demonstrations at the facility. Undulator radiation spectra measurements showed a plasma-off spectrum centered around 750 nm due to the witness bunch red-shifting the FEL resonance. Longitudinal space charge effects and longitudinal dispersion caused the electron beam peak current to drop from 4.8 kA to 1.0 kA and the RMS bunch length to grow from 2.3 fs to 12 fs as the beam transited the undulator. \n\nSimulations using the three-dimensional code PUFFIN—which modeled longitudinal space charge effects and energy chirps using 20 pC Gaussian beams—yielded a pulse energy of 8.1 nJ, aligning closely with experimental measurements. Simulated spectra across multiple chirps were averaged and fitted using non-negative least squares to represent a 106 ± 3 MeV beam matching the measured spectrum. Radiation energy was measured using a calibrated silicon photodiode and focusing lens system, while dispersed light across the 200–900 nm spectral range was measured with a resolution of 0.06 nm per pixel using an ICCD camera with a 5 ns gate duration.\n\nThese developments could further advance accelerator technologies and help overcome major current limitations and grand challenges in accelerator physics. The approaches and beam configurations could be utilized for fields ranging from medicine to high-energy physics, serve as tools for studying nature at a fundamental level, and enable next-generation experiments in strong-field quantum electrodynamics, ultrafast materials science, laboratory astrophysics, and attosecond science. The technology could drive future extreme ultraviolet and X-ray free-electron lasers, enable breakthroughs in ultrafast quantum science, and advance compact free-electron laser technologies. The windowless beam transport solution could enable efficient high-vacuum operation and preserve beam quality, and plasma density could be tuned by adjusting the delay between the discharge and the arrival of the electron bunches. The measured energy chirp could be used to compress the bunch downstream using a small, meter-scale bunch compressor, optimize bunch compression, monitor beam properties, and manage correlated energy spread and higher-order compression. The split and delay system setup could be used for advanced pump-probe experiments and pulse shaping applications, and the velocity-bunching technique could tune temporal separations and durations. Future experiments could scale these results to shorter bunch durations and wavelengths using plasma-based injection and develop multi-pulse multi-color schemes for ultrafast pump-probe dynamics.",
+      "retrieved_contexts": [
+        "Compact plasma-based extreme compression of relativistic\nelectron beams\nR. Hessami1†, K.K. Swanson1†, M. Galletti2†, L. Verra2†, A. Biagioni2,\nL. Crincoli2, M. Carpanese2,3, M. Del Giorno2, F. Demurtas2, G. Griseri2,\nV. Lollo2, M. Opromolla2,3, F. Nguyen2,3, G. Parise2, A. Petralia2,3, G.J. Silvi2,\nF. Stocchi2, M. Zottola2, A. Marinelli1*, R. Pompili2*†, C. Emma1*†\n1SLAC National Accelerator Laboratory, 2575 Sand Hill Road, Menlo Park, 94025,\nCalifornia , USA.\n2INFN - Laboratori Nazionali di Fra",
+        "ifornia , USA.\n2INFN - Laboratori Nazionali di Frascati, Via Enrico Fermi 54, 00044, Frascati, Italy.\n3ENEA Nuclear Department, R.C. Frascati, Via Enrico Fermi 45, 00044 Frascati, Italy.\n*Corresponding author(s). E-mail(s): cemma@slac.stanford.edu,\nriccardo.pompili@lnf.infn.it, marinelli@slac.stanford.edu;\n†These authors contributed equally to this work.\nAbstract\nAccelerated particle beams are essential tools of modern science and technology with applications\nranging from medicine [1], to light",
+        "applications\nranging from medicine [1], to light sources [2], to high-energy physics [3]. Over time, as accelerator-\nbased experiments become more sophisticated and probe natural phenomena with greater temporal\nresolution, there is an increasing demand on beam parameters, in particular on bunch duration.\nExperiments have been proposed that require beams with 1–2 orders of magnitude shorter dura-\ntions than what is possible with current state-of-the-art technology. However, state-of-the-art bunc",
+        "the-art technology. However, state-of-the-art bunch\ncompressors force a trade-off between how short an electron bunch can be made and how well its\ntransverse quality survives the strong bending magnets required to do so — a limitation that stands\nas a grand challenge for accelerator physics to-date [4]. In this experiment, we demonstrate a new,\ncompact compression technique for generating ultrashort, high-peak-current electron bunches that\ncircumvents this trade-off using plasma wakefield accele",
+        "vents this trade-off using plasma wakefield acceleration. Just as chirped pulse amplification\nunlocked ultrashort, high-power laser pulses and the technologies that followed from them, here we\ndemonstrate an analogous chirp-and-compress strategy applied to relativistic electron beams by using\nthe extreme electric fields of a plasma wakefield in place of a stretcher-amplifier, thereby unlocking\nthe path to ultrashort, extremely high-current electron beams. We demonstrate the first application of",
+        "on beams. We demonstrate the first application of\nthis plasma-compressed bunch, using it to drive single-microbunch free electron lasing at optical wave-\nlengths in a single, meter-scale undulator module, producing radiation pulses roughly four orders of\nmagnitude more energetic than the first beam-driven, plasma-based free electron laser demonstration\nat the same accelerator facility [5, 6].\n1\narXiv:2611.13436v1  [physics.acc-ph]  10 Nov 2026\n\nFig. 1:Experimental layout.Schematic longitudinal p",
+        "ig. 1:Experimental layout.Schematic longitudinal phase space of the driver and witness bunches\nat (a) the plasma entrance, (b) at the plasma exit, and (c) downstream of the compression chicane. The\ncompressed witness bunch radiates coherently in a downstream undulator tuned to a resonant wavelength\nof 650 nm comparable to the compressed witness bunch length.\nRelativistic electron beams are one of the\ncornerstones of modern science, serving as invalu-\nable tools for studying nature at its most fu",
+        "alu-\nable tools for studying nature at its most fun-\ndamental level [7]. Continued progress in our\nability to improve the quality of electron beams\n(that is, focus them more tightly in space and\ncompress them to shorter durations in time)\nhas led to an increasingly detailed understand-\ning of matter down to the angstrom spatial\nand sub-femtosecond temporal scales [8]. Despite\nthis continued progress, next-generation experi-\nments across disparate fields such as strong-field\nquantum electrodynami",
+        "fields such as strong-field\nquantum electrodynamics [9], ultrafast quantum\nand materials science [10, 11], laboratory astro-\nphysics [12] and attosecond science [13] will\nrequire an order of magnitude leap in electron\nbunch compression compared to the current state\nof the art. However, it has long been known that\ntraditional bunch compression techniques force\na trade-off: extreme temporal compressions are\nusually achieved at the expense of a large dete-\nrioration of the transverse beam quality",
+        "ge dete-\nrioration of the transverse beam quality due, for\ninstance, to coherent synchrotron radiation (CSR)\nemission [14–18]. Overcoming this limitation in\nthe face of ever-increasing demands on beam prop-\nerties for experiments has been recognized as one\nof the grand challenges facing accelerator physics\ntoday [4].\nIn this work, we present the first experi-\nmental demonstration of a novel and compact\ntemporal compression technique of an electron\nbunch using a scalable method that alleviates\nsu",
+        "n\nbunch using a scalable method that alleviates\nsuch a trade-off by exploiting the strong acceler-\nating fields in a plasma-wakefield accelerator [19].\nSimilarly to how the chirped pulse amplification\ntechnique [20, 21] paved the way for the generation\nof ultrashort high-power laser pulses, with ensuing\nrevolutionary applications across society [22–24],\nour methodology enables the generation of orders\nof magnitude shorter electron bunches, potentially\nreaching the attosecond scale with mega-ampe",
+        "ially\nreaching the attosecond scale with mega-ampere\npeak currents. This, in turn, translates to equiv-\nalent peak electric fields in the multi-teravolt-\nper-meter range. These electron bunches will be\nthe tools advancing the frontiers of knowledge\nof the future, driving instruments such as car-\nrier envelope phase stable, few-cycle, waveform-\ncontrolled extreme ultraviolet (EUV)/X-ray free\nelectron lasers (FELs) [25–28] and enabling break-\nthrough experiments in ultrafast quantum and\nmaterials",
+        "gh experiments in ultrafast quantum and\nmaterials science [10, 11], strong-field quantum\nelectrodynamics [9] and beyond.\nWhat enables extreme compression of the elec-\ntron beam in this experiment is the extremely\nlarge electric fields that can be sustained in a\nplasma accelerator (orders of magnitude larger\nthan with typical radiofrequency (RF) cavity-\nbased accelerators) [29, 30]. These ultra-strong\n2\n\nFig. 2:Electron energy spectra.Single-event\nenergy spectra of the driver and witness bunches",
+        "energy spectra of the driver and witness bunches\n(a) without plasma, (b) with plasma at density\n2.7×1015 cm−3, and (c) at density 5.6×1015 cm−3.\nThe blue lines show the energy distribution of the\nwitness bunch.\nelectric fields allow one to imprint strong longi-\ntudinal energy chirps on the beam. The large-\namplitude chirp is key to the extreme compres-\nsion mechanism for two reasons: first, the short-\nest achievable bunch duration for a given beam\nbrightness is inversely proportional to the ene",
+        "am\nbrightness is inversely proportional to the energy\nchirp; second a large chirp allows one to com-\npress the electron beam without using strong\nbends [26], which typically spoil the electron beam\nquality in traditional compressor designs. In our\nexperiment, the chirped bunch is then compressed\nin a weakly bending, downstream magnetic chi-\ncane and its bunch duration is reduced by an\norder of magnitude. This fully compressed electron\nbunch is then utilized in the first demonstration\nof single-m",
+        "en utilized in the first demonstration\nof single-microbunch free electron lasing at optical\nfrequencies in a compact, meter-scale, downstream\nundulator [31]. In the following, we describe in\ndetail the beam-plasma interaction which gener-\nates the witness chirp, the temporal compression\nmechanism and the bunch lasing in an FEL. The\nexperimental results are further validated and\ncompared with results from numerical simulations.\nThe experimental setup is shown in Fig. 1. Two\nelectron bunches, here",
+        "tup is shown in Fig. 1. Two\nelectron bunches, hereinafter calleddriverand\nwitness, are generated by the SPARC LAB pho-\ntoinjector, which consists of an RF-gun followed\nby three accelerating sections [32]. The bunches\nare generated by the photoemission of a copper\ncathode illuminated by two blue laser pulses [33]\nand are accelerated and longitudinally compressed\nusing the velocity-bunching technique [34, 35].\nThe resulting longitudinal phase space (LPS) at\nthe plasma entrance consists of a driver",
+        "(LPS) at\nthe plasma entrance consists of a driver and wit-\nness bunch of energy∼96 MeV, a separation on\nthe order of 1 ps and bunch charges of 500 pC\nand 20 pC respectively (Fig. 2a). The driver and\nwitness bunch durations are estimated via RF\ndeflector measurements and beam dynamics sim-\nulations to be 500 fs and 30 fs RMS, respectively.\nThe two electron bunches are then focused to\nan RMS transverse spot size of∼50µm into a\n13-cm-long, high-voltage, discharge plasma capil-\nlary by means of a t",
+        "tage, discharge plasma capil-\nlary by means of a triplet of permanent magnet\nquadrupoles (PMQs) [36]. The entire setup is\ninstalled in a vacuum chamber directly connected\nwith a windowless, three-stage differential pump-\ning system that ensures 10−8 mbar pressure in the\nRF linac while flowing gas into the capillary. This\nsolution allows beam transport through the cap-\nillary without encountering any window, thus not\ndegrading the beam emittance by multiple scat-\ntering [37]. The plasma density i",
+        "y multiple scat-\ntering [37]. The plasma density in the discharge\ncapillary is adjusted from 10 15 to 10 16 cm−3 by\nchanging the delay between the beginning of the\ndischarge and the arrival of the electron bunches.\nMore details are reported in Methods.\nAs the drive bunch propagates through the\nplasma, it excites a large-amplitude wakefield. The\nwitness bunch is placed in the accelerating phase\nof the wakefield where the amplitude of the lon-\ngitudinal wakefield increases linearly along the\nbunch",
+        "dinal wakefield increases linearly along the\nbunch. This results in the witness bunch being\naccelerated and simultaneously acquiring a large\nenergy chirp as it transits through the plasma.\nAs shown in Fig. 2, the large energy chirp man-\nifests as an increase in RMS energy spread of\nthe witness bunch in the electron energy spec-\ntrum. In the absence of beam loading and when\nthe plasma wakefield interaction is in the nonlin-\near regime [38], the energy chirp acquired by the\nwitness beam is proport",
+        "ergy chirp acquired by the\nwitness beam is proportional to the plasma den-\nsity [19]. We demonstrate the tunability of the\nenergy chirp by measuring the LPS of the witness\n3\n\nFig. 3:T ransition radiation.Amplitude of the\ncoherent transition radiation signal measured on\na pyroelectric detector downstream of the bunch\ncompression chicane as a function of the chicane\nlongitudinal dispersion coefficientR 56. Experi-\nmental data is shown for plasma densities of 2.7×\n1015 cm−3 and 5.6×1015 cm−3. The e",
+        "nsities of 2.7×\n1015 cm−3 and 5.6×1015 cm−3. The error bars cor-\nrespond to the standard deviation. Solid blue line\nis a simulation of the CTR signal for an ensem-\nble of linearly chirped electron bunches. Note that\nR56 = 100µm corresponds to zero magnetic field\nin the chicane.\nbunch at two different plasma densities, with rep-\nresentative shots shown in Fig. 2b,c. At a plasma\ndensity of 2.7×10 15 cm−3, the witness is acceler-\nated to a mean energy of 106.1 MeV and acquires\na 1.6±0.2 MeV RMS pro",
+        "gy of 106.1 MeV and acquires\na 1.6±0.2 MeV RMS projected energy spread. At\nthis density, the range of RMS projected energy\nspreads measured over 100 consecutive shots is\n1.03–2.86 MeV. At a plasma density of 5.6×\n1015 cm−3, the witness is accelerated further up\nto 109.9 MeV, acquiring a 4.5±0.5 MeV RMS\nenergy spread. The range of RMS projected energy\nspreads measured over 100 consecutive shots is\n1.8–5.01 MeV.\nThe projected energy spread measured on the\nenergy spectrometer provides a measure of",
+        "on the\nenergy spectrometer provides a measure of the\naverage chirp along the witness bunch. Based on\nmeasurements of the average and range of pro-\njected energy spreads and our simulations of the\nwitness bunch length at the plasma entrance,\nwe estimate the chirp acquired by the witness\nbunch at the plasma exit is in the range of\n∼0.12–0.56 MeV/µm. Such a large energy chirp\nis used to compress the bunch downstream of\nthe plasma with a small, meter-scale bunch com-\npressor using weakly bending di",
+        "r-scale bunch com-\npressor using weakly bending dipoles with peak\nmagnetic field∼20 mT. The ratio between the\nwitness bunch length at the exit and entrance of\nthe bunch compressor (the compression factor) is\nset by the dipole magnetic fields and the distance\nbetween the dipoles and is parametrized by the\nlongitudinal dispersion coefficientR 56. Maximum\ncompression is achieved when the magnitude of\ntheR 56 is set to equal the inverse of the bunch\nchirp at the chicane entrance.\nFollowing the bunch",
+        "chirp at the chicane entrance.\nFollowing the bunch compression chicane, the\ncompressed bunch is incident on an aluminum\nfoil, where it emits coherent transition radiation\n(CTR) whose total energy scales inversely with\nthe length of the compressed bunch. The CTR\nsignal is measured on a pyroelectric detector (see\nMethods for details). We performed a scan of the\nchicane longitudinal dispersion while measuring\nthe total CTR energy to determine theR 56 result-\ning in maximum compression, and the resu",
+        "6 result-\ning in maximum compression, and the results are\nshown in Fig. 3. Note that the propagation of the\nbeam through free space from the plasma exit to\nthe chicane entrance adds 100µm to theR 56, such\nthat even when the chicane is fully turned off, the\nminimalR 56 is 100µm.\nIn Fig. 3, for both 2.7×10 15 cm−3 and 5.6×\n1015 cm−3 densities, we observe that the signal\nrises initially asR 56 increases, finds a maximum\nvalue, and then decreases. This is consistent with\nthe witness electron bunch c",
+        "is is consistent with\nthe witness electron bunch compressing, reaching\na minimum bunch length and then lengthening\nas it goes beyond full compression. The simula-\ntion curve shows the calculated CTR signal as\na function ofR 56 for linearly chirped Gaussian\nwitness bunch of 30 fs RMS duration at the chi-\ncane entrance. In order to capture shot-to-shot\njitter in our simulation of the multishot measure-\nment data, the calculated CTR signal at eachR 56\nvalue is the average of an ensemble of linearly",
+        "56\nvalue is the average of an ensemble of linearly\nchirped bunches with a Gaussian distribution cen-\ntered on 0.29 MeV/µm with an RMS width of\n0.04 MeV/µm fitted to the 2.7×10 15 cm−3 data.\nThe 2.7×10 15 cm−3 density data agrees well with\nthe simulated result.\nIn this experiment, control over the plasma\ndensity was utilized to exert control over the chirp\nof the electron beam. A more strongly chirped\nelectron beam will experience a higher correlated\nenergy spread, introducing higher order compre",
+        "ted\nenergy spread, introducing higher order compres-\nsion effects and widening the range of chicaneR 56\n4\n\nFig. 4:Undulator radiation.(a) Coherent\nundulator radiation spectra measured with a\n20 pC beam and 2.7×10 15 cm−3 density plasma\nat the exit of a single meter-scale undulator. (b)\nNormalized spectral counts comparing undula-\ntor radiation produced with a plasma-compressed\nbeam versus without plasma compression, along\nwith the simulated spectrum (see Methods). Error\nbars, standard deviation",
+        "rum (see Methods). Error\nbars, standard deviation over shots. With plasma,\nwe observe a wide spectrum centered on 665 nm\nwith an RMS bandwidth of 59 nm. This large\nbandwidth is consistent with a single microbunch\ncoherent emission over a few-period undulator.\nThe black line depicts the undulator radiation\nspectrum taken with no plasma.\nvalues where peak compression is achieved [19].\nThis behavior is observed in the 5.6×10 15 cm−3\ndensity case shown in Fig. 3, which exhibits a peak\nsignal amplitu",
+        "wn in Fig. 3, which exhibits a peak\nsignal amplitude over a broader range ofR 56 val-\nues. Based on our estimates of the energy chirp\nand slice energy spread of the witness beam and\nour beam dynamics simulations matching the data\nin Fig. 3, we expect the compression factor to\nbe one order of magnitude and the final witness\nbunch duration to be fs-scale at the exit of the\nbunch compressor.\nThe fully compressedO(fs) duration electron\nbeam is then sent into an undulator whose res-\nonant wavelength",
+        "ent into an undulator whose res-\nonant wavelength is tuned to 650 nm and is\ncomparable to the electron bunch length. The elec-\ntron beam emits coherent undulator radiation as\na single microbunch, leading to the generation of\na 7.6±1.3 nJ photon pulse at the exit of a sin-\ngle undulator module of 77 periods in length, with\nthe pulse energy measured by a photodiode and\nFig. 5:FEL simulations.(a) Evolution of the\ncurrent profile through the undulator, as well as\nthe bunch length, for the 106 MeV, 0",
+        "r, as well as\nthe bunch length, for the 106 MeV, 0.3 MeV/µm\nbeam, shown at undulator periods 2, 10 and 50.\n(b) Simulated pulse energy along the undulator,\naveraged over multiple simulations (see Methods\nfor details). The pulse energy measured with the\nphotodiode, 7.6±1.3 nJ (mean±standard devia-\ntion over shots), is shown on the plot, with insets\nshowing the power profiles from simulation along\nthe undulator.\nthe spectrum by a grating spectrometer. For com-\nparison, this pulse energy result obta",
+        "r. For com-\nparison, this pulse energy result obtained from a\nsingle undulator module is about four orders of\nmagnitude greater than the first demonstration of\na beam-driven, plasma-based, self-amplified spon-\ntaneous emission (SASE) FEL at SPARC using\nseven modules and is a result of the higher peak\ncurrent and pre-bunching of the beam on the scale\nof the radiation wavelength [5].\nFig. 4b shows a comparison of the radiated\nspectrum with plasma on and without plasma.\nWithout plasma, the witness",
+        "n and without plasma.\nWithout plasma, the witness bunch does not\nacquire a significant energy chirp and is therefore\n5\n\nnot compressed by the chicane. The plasma-off\ndata was taken with the maximumR 56, 560µm,\nto allow for the most possible compression with\nthe small residual chirp present on the witness\nbunch following the velocity bunching and accel-\neration in the linac sections. The measured undu-\nlator radiation spectrum with plasma-off stays\nbelow∼7% of the peak signal with plasma. Note\nth",
+        "s\nbelow∼7% of the peak signal with plasma. Note\nthat the plasma-off spectrum is centered around\n750 nm because the lower energy witness bunch\nred-shifts the FEL resonance condition relative to\nthe plasma-on case.\nTo interpret the measured undulator radia-\ntion spectra, we simulated the single microbunch\nfree electron lasing interaction with the simula-\ntion code PUFFIN [39]. The simulation results\nare shown in Fig. 5 and described further in the\nMethods. Simulations were performed using elec-\ntr",
+        "Methods. Simulations were performed using elec-\ntron beams centered at mean energies of 106 MeV\nand 109 MeV to match the range of measured\nenergy spectra of the beam produced by the\n2.7×10 15 cm−3 density plasma. At each mean\nelectron energy, the simulations consider beams\nentering the undulator with a range of chirps vary-\ning from 0.2 to 0.4 MeV/µm, which were chosen to\nmatch the expected chirps from pyroelectric detec-\ntor measurements shown in Fig. 3. Longitudinal\nspace charge effects and th",
+        "n Fig. 3. Longitudinal\nspace charge effects and the undulator’s longitu-\ndinal dispersion cause the electron beam phase\nspace to evolve and the bunch to decompress as\nit transits the undulator. The peak current of the\nelectron bunch falls from 4.8 kA at the undula-\ntor entrance to 1.0 kA at the exit, while the RMS\nbunch length grows from 2.3 fs to 12 fs (Fig. 5a).\nThe averaged undulator radiation spectra sim-\nulated at the two different beam energies fit to\nthe measured data as shown in Fig. 4b.",
+        "gies fit to\nthe measured data as shown in Fig. 4b. Details\non the fitting procedure and results are provided\nin the Methods and in Extended Data Fig. 1.\nThe simulated FEL pulse energy curve in Fig. 5b\nrepresents the total energy in the spectrum pro-\nduced by taking the weighted sum of the spectra.\nThe simulated total pulse energy reaches 8.1 nJ at\nthe undulator exit, within the uncertainty of the\n7.6±1.3 nJ measured with a photodiode located\nat the undulator exit. The simulated RMS band-\nwidth o",
+        "he undulator exit. The simulated RMS band-\nwidth of 8.2% is also in good agreement with the\nmeasured bandwidth of 8.9±0.3%.\nWe have demonstrated, for the first time,\ncompact and extreme compression of a relativis-\ntic electron bunch driven by a plasma wakefield.\nAnalogously to chirped pulse amplification for\nlasers, the wakefield of a preceding drive bunch\nimprints a large, tunable energy chirp (∼0.12–\n0.56 MeV/µm) on a witness bunch within a\n13-cm-long plasma discharge. Because the energy\nchirp",
+        "cm-long plasma discharge. Because the energy\nchirp is so large in magnitude, a weakly bending,\ncompact chicane (R 56 up to∼400µm) suffices\nto compress the bunch temporally by one order\nof magnitude. This compact, extreme compression\nwith weakly bending fields is poised to relax the\nlong-standing trade-off between bunch length and\ntransverse beam quality that stands as a funda-\nmental limitation towards pushing electron bunch\ncompression beyond the current state-of-the-art.\nThe resulting order fe",
+        "e current state-of-the-art.\nThe resulting order femtosecond-duration wit-\nness bunch was used to drive single-microbunch\nfree electron lasing at 650 nm in a single meter-\nscale undulator, yielding a pulse energy of 7.6±\n1.3 nJ, about four orders of magnitude above\nthe first beam-driven, plasma-based SASE FEL\ndemonstration [5]. This proof-of-principle exper-\niment establishes plasma-based compression as a\ncompact and scalable route towards few-cycle,\nwaveform-controlled FELs extending to the EUV",
+        "le,\nwaveform-controlled FELs extending to the EUV\nand soft X-ray regimes [26, 27], with direct appli-\ncations in ultrafast quantum and materials sci-\nence, strong-field quantum electrodynamics and\nbeyond. Future experiments will explore scaling\nthese experimental results to shorter bunch dura-\ntions and shorter FEL wavelengths via plasma-\nbased injection [40, 41] as well as developing\nmulti-pulse multi-color schemes to enable photon\nbased ultrafast pump-probe dynamics studies.\n6\n\nMethods\n1 Gener",
+        "st pump-probe dynamics studies.\n6\n\nMethods\n1 Generation of the two electron\nbunches\nThe driver and witness bunches are directly gen-\nerated on the photocathode by two ultra-short\n(≈100 fs) blue laser pulses (λ L ≈390 nm) delayed\nby 3 ps [33, 35]. The photocathode laser sys-\ntem is based on a commercial Ti:Sa chirped pulse\namplified laser producing≈60 mJ energy, cen-\ntered atλ L ≈780 nm central wavelength. The\nfrequency is then doubled with aβ-BBO nonlin-\near crystal and shaped in energy, transve",
+        "nonlin-\near crystal and shaped in energy, transverse and\nlongitudinal sizes. A split and delay system has\nbeen realized to generate multiple laser pulses.\nIt is composed by custom-made polarizing beam\nsplitters (PBS) that reflect vertical polarization\nand transmit horizontal one. Motorized zero-order\nhalf-wave plates rotate the polarization of the\nincoming pulse in order to control the intensity\nof each replica. Translation stages in each line\nallow to control the delay between the pulses.\nTwo",
+        "llow to control the delay between the pulses.\nTwo motorized irises, positioned at the same dis-\ntance from the first PBS, are used to control\nthe transverse sizes of the two pulses. The pulse\ntrain is then transported up to the copper photo-\ncathode with several lenses in order to obtain a\ntop-hat transverse profile in correspondence of the\ncathode. The temporal separation and durations\nof the two bunches are tuned with the velocity-\nbunching technique that requires injection in the\nfirst travel",
+        "hnique that requires injection in the\nfirst traveling-wave section at the zero crossing\nof the RF wave. The longitudinal compression is\nthen achieved by slightly accelerating the tail of\nthe beam while decelerating its head. This leads\nto a rotation of the beam longitudinal phase-space\nthat is simultaneously chirped and compressed.\nTo avoid uncontrolled emittance growth, solenoids\nembedded on the linear accelerator are turned on\nand provide the necessary additional focusing [42].\nUnlike other me",
+        "ecessary additional focusing [42].\nUnlike other methods, the velocity-bunching does\nnot employ any mask or scraper in a dispersive\nsection, and therefore there is no loss of charge.\n2 Plasma source\nFor the experiment, a 13-cm-long capillary with\na 2 mm diameter hole has been used. The cap-\nillary is made in LEXAN polycarbonate and has\none inlet for the gas injection. The plasma is\nproduced by ionizing nitrogen gas. A high-speed\nsolenoid valve, located outside of the vacuum\nchamber, is used to fi",
+        "cated outside of the vacuum\nchamber, is used to fill the capillary with the gas.\nThe valve is opened for 2 ms and the discharge\ncurrent is applied immediately after its closure.\nThe discharge current is generated by a high-\nvoltage generator that provides 9 kV pulses and\na≈400 A current through the capillary. The\ncurrent is monitored with a Pearson current mon-\nitor. The plasma density is measured with a Stark\nbroadening-based diagnostics measuring the H β\nBalmer lines [43], and measuring the en",
+        "ng the H β\nBalmer lines [43], and measuring the energy loss\nof trains of low-charge electron bunches resonantly\ndriving linear plasma wakefields [44, 45]. The sta-\nbilization of the discharge process and plasma\nformation is provided by pre-ionizing the gas with\na Quantel 532 nm CFR Ultra Nd:YAG laser,\nreducing the discharge timing-jitter to the order of\na few nanoseconds [46]. The laser is installed close\nto the capillary vacuum chamber and is injected\ninto it by means of a metallic mirror direc",
+        "jected\ninto it by means of a metallic mirror directing the\nlaser at the capillary entrance. The best results in\nterms of the discharge-timing jitter (≈1–2 ns) are\nobtained by injecting the laser into the capillary\napproximately 100 ns before the start of the dis-\ncharge. Its transverse spot size was set to≈5 mm\nwith≈200µJ energy. We measure the time of\narrival of the electron bunches with respect to the\ndischarge pulse by using the analog signals coming\nfrom a beam position monitor located upstr",
+        "coming\nfrom a beam position monitor located upstream\nof the capillary and the Pearson current monitor.\nThe two signals are displayed on a digital scope\nwith 500 MHz bandwidth.\n3 Beam focusing and matching in\nthe plasma\nOptimal acceleration without detrimental effects\non the emittance requires the witness beam to be\ntransversely matched to the plasma. The beam\nfocusing at the plasma entrance is obtained by\nusing three PMQs with≈460 T/m gradient and\nlengthsL 1 = 10 mm andL 2 =L 3 = 20 mm.\nThe res",
+        "nd\nlengthsL 1 = 10 mm andL 2 =L 3 = 20 mm.\nThe resulting focal length isf≈5 cm. The\noverall focusing of the triplet can be adjusted to\nmatch the beam energy by longitudinally moving\neach PMQ with a nanometer-resolution piezoelec-\ntric motor [36]. A similar triplet of PMQs is also\ninstalled downstream of the capillary to allow\nthe capture of the high-divergence accelerated\nwitness.\n7\n\n4 Magnetic chicane layout\nThe transfer line from the SPARC linac exit to the\nundulator entrance is 5.75 m long an",
+        "c exit to the\nundulator entrance is 5.75 m long and includes two\ntriplets of electromagnetic quadrupoles, used for\nmatching the beam parameters at the exit of the\nlinac to those of the undulator beamline. The lay-\nout of the transfer line has been realized in order\nto perform a small orbit in a magnetic chicane.\nThe maximum horizontal deviation of the electron\nbeam orbit with the chicane magnets turned to\nmaximum field strength can reach 12 mm at the\ncenter of the chicane. The chicane consists o",
+        "the\ncenter of the chicane. The chicane consists of four\nbending magnets, which allow for having beam\ndisplacement and no angle at the desired injec-\ntion location. The chicane allows to realize bumps\nfor electron energies up to 200 MeV and uses the\nspectrometer magnet (operating with small cur-\nrents) as the first bump corrector. The following\nthree bending magnets have magnetic lengths of\napproximately 13 cm.\n5 Bunch length measurement using\ntransition radiation diagnostics\nThe spectral intens",
+        "ansition radiation diagnostics\nThe spectral intensity of coherent transition radi-\nation from the compressed witness electron beam\nscales as:\nIcoherent ∝N 2b2Iincoherent (1)\nwhereb(k) = 1 N P n ei⃗k·⃗ rn is the electron\nbunching factor andI incoherent is the spectral\nintensity of transition radiation from a single elec-\ntron. The pyroelectric sensor (Gentec-EO THZ2I-\nBL-BNC, 0.25–3000µm) operates by measuring a\nsignal proportional to the total energy absorbed,\neffectively giving the integral of",
+        "ergy absorbed,\neffectively giving the integral of equation (1) over\nits bandwidth. Since the total charge in the wit-\nness beam is approximately constant shot-to-shot,\nany variation observed can be attributed to a\nchange in a bunching factor. For a Gaussian bunch\nwith longitudinal durationσ t, the bunching factor\ncan be written as:\nb (k) =e −k2c2σ2 t /2 (2)\nillustrating the pyro signal’s proportionality to\nthe bunch length of the witness beam.\nIn performing the CTR measurements, 50\nshots were ta",
+        "performing the CTR measurements, 50\nshots were taken at eachR 56 setting with both\nthe witness and driver bunches, and 50 additional\nshots were taken with only the driver bunch. For\neach setting, the outlying shots more than 2.5\nrobust standard deviations away from the median\nwere removed, and the mean driver-only signal\nwas subtracted from the mean witness-and-driver\nsignal. This difference, shifted and scaled to vary\nfrom 0 to 1, represents the CTR signal amplitude\ndue to the witness beam sho",
+        "e CTR signal amplitude\ndue to the witness beam shown in Fig. 3. The error\nbars give the shot-to-shot standard deviation of\nthe witness signal, found by subtracting the vari-\nance of the driver-only shots from the variance of\nthe witness-and-driver shots.\n6 Undulator radiation detection\nand analysis\nIn the experiment the compressed electron bunch\nis transported through an undulator magnet\nand generates coherent undulator radiation. The\nundulator is a single planar module of 77 periods,\nwith a res",
+        "s a single planar module of 77 periods,\nwith a resonant wavelength given by\nλr = λu 2γ2\n\u0012\n1 + K 2\n2\n\u0013\n,(3)\nwhereλ u = 28.18 mm is the undulator period,γis\nthe electron Lorentz factor andKis the undulator\nparameter, given by\nK= eB0λu\n2πmec ,(4)\nwithB 0 the peak on-axis magnetic field,ethe ele-\nmentary charge,m e the electron mass andcthe\nspeed of light. ForK= 1.4 and a beam energy\nof 106 MeV, the resonant wavelength is approx-\nimately 650 nm. TheK-value was controlled by\nmodifying the gap, where",
+        "-value was controlled by\nmodifying the gap, where a previously measured\nmap between the gap distance and measuredK\nvalue was employed.\nThe coherent radiation produced in the undu-\nlator was reflected out of the beamline with a\nthin aluminum target and sent into a single shot\ngrating spectrometer with a spectral bandwidth\nof 16 nm and tunable central wavelength. The\nfull spectrum was obtained as a multishot mea-\nsurement, averaging the individual spectra from\nmultiple shots over each 16 nm range",
+        "spectra from\nmultiple shots over each 16 nm range while scan-\nning the spectrometer central wavelength. These\nspectra are depicted in Fig. 4.\nOnce individual shots were taken, they were\nprocessed by first subtracting the averaged drive-\nonly signal from the drive+witness shots. Then,\n8\n\nthe shots that were more than 3 robust standard\ndeviations above the median were taken for each\nsetting and averaged. This produced the multishot\nspectra.\n7 Electron beam compression and\nFEL simulations\nThe FEL i",
+        "ron beam compression and\nFEL simulations\nThe FEL interaction was simulated using the\nthree-dimensional FEL code PUFFIN [39]. This\nFEL code is well suited for simulating FELs that\nuse ultrashort beams due to the fact that the\ncode does not employ the slowly varying envelope\napproximation nor the period averaging approx-\nimation. In addition, to simulate high current\nbeams of duration comparable to the FEL reso-\nnant wavelength such as the one considered in this\nwork, the simulations use a custom",
+        "idered in this\nwork, the simulations use a custom module that\nsimulates the effects of longitudinal space charge\n(LSC) which introduce non-negligible dynamics\nand affect of the beam distribution during its\ntraversal in the undulator primarily through the\ngeneration of energy chirps in the longitudinal\nphase space [27].\nThe FEL simulations consider 20 pC charge\nGaussian beams at energies of 106 and 109 MeV\nwith an RMS bunch duration of 30 fs at the exit of\nthe plasma and a 0.1% uncorrelated energ",
+        "e exit of\nthe plasma and a 0.1% uncorrelated energy spread\nwith linear energy chirps ranging between 0.20\nand 0.40 MeV/µm. The beams were propagated\nthrough free space with anR 56 value of 100µm,\ncompressing them through a chicane with anR 56\nvalue of 250µm, and then transporting those\nvariously compressed beams into aK= 1.4, 77-\nperiod undulator simulated with PUFFIN. This\napproach was employed to mimic the shot-to-shot\nvariation in chirp and mean energy of the electron\nbunches encountered in t",
+        "an energy of the electron\nbunches encountered in the experiment. At each\nchirp, the simulated spectra of the two beam ener-\ngies, integrated over the full transverse simulation\ngrid, were averaged to represent a 106±3 MeV\nbeam. The weights of the five chirps were then\nfound by a non-negative least-squares fit to the\nmeasured spectrum. In Extended Data Fig. 1,\nthe different colors in the fill represent the con-\ntributions of the different chirps, with the red\nline representing the sum total simul",
+        "with the red\nline representing the sum total simulated spec-\ntrum. Fig. 5b shows the pulse energy along the\nundulator averaged with the same weights, which\nreaches 8.1 nJ at the undulator exit, compared\nwith the 7.6±1.3 nJ experimentally measured with\na photodiode located at the undulator exit.\nThe pyro signal was simulated by generating\na Gaussian witness beam with a bunch length\nof 10µm, 20 pC, an energy of 106 MeV, and\nan uncorrelated energy spread of 0.1% with a\nlinear chirp varying from 0.2",
+        "pread of 0.1% with a\nlinear chirp varying from 0.2 to 0.4 MeV/µm.\nThe beam was then compressed through the chi-\ncane, modeled as a longitudinal mapz f =z i +\nR56δE +T 566δ2 E, and the coherent transition radi-\nation emitted by the compressed beam at the\naluminum foil was calculated. This was performed\nfor a range of chirps and the signal was averaged\nover a Gaussian distribution of chirps where the\nmean and width were fit to the data, giving a\nmean chirp of 0.29 MeV/µm and an RMS width\nof 0.04 M",
+        "an chirp of 0.29 MeV/µm and an RMS width\nof 0.04 MeV/µm.\n8 Radiation diagnostics\nThe energy of the radiation is measured by means\nof a silicon photodiode installed downstream of the\nundulator. The radiation is extracted by inserting\nan in-vacuum high-reflective mirror. The photo-\ndiode (Thorlabs PDA100A), whose response was\npreviously calibrated using a reference 800 nm\nlaser, giving a calibration of 2.46 nJ/V, collects\nthe light through a focusing lens, and their signals\nare read with a digital",
+        "ng lens, and their signals\nare read with a digital scope (LeCroy WS454).\nHere, the FEL radiation is also transported to\nthe imaging spectrometer (Acton Spectra Pro).\nAn imaging system consisting of several high-\nreflective mirrors and a lens with 15 cm focal\nlength make a magnification 1 : 1 of the FEL radi-\nation transverse size at the spectrometer entrance\nslit. The spectrometer has a diffraction grating\nwith 1200 lines/mm and can be rotated to accom-\nmodate wavelengths in the 200–900 nm spect",
+        "accom-\nmodate wavelengths in the 200–900 nm spectral\nrange.\nAdopting a CCD coupled with a Hamamatsu\nC9547-01 intensifier (ICCD), we image the dis-\npersed light [5, 47, 48]. The ICCD camera is\npositioned at the exit of the imaging spectrometer.\nThe ICCD gate duration is set to 5 ns with\nan available scanning delay with respect to the\npulse arrival time. The dispersed light is measured\nwith a spectral resolution of 0.06 nm per pixel.\nThe entire spectral window available with such a\nconfiguration",
+        "ectral window available with such a\nconfiguration is about 16 nm.\n9\n\nData availability\nThe data that support the findings of this study\nare available from the corresponding authors upon\nreasonable request.\nCode availability\nThe analysis and simulation codes used in\nthis study are available from the corresponding\nauthors upon reasonable request.\nAcknowledgments.We thank I. Balossino, M.\nFerrario, S. Romeo, A. Zigler, A. Michelotti, A.\nVannozzi, A. Liedl, L. Giannessi, and all the\nmachine operator",
+        "Liedl, L. Giannessi, and all the\nmachine operators involved in the experimental\nrun.\nAuthors Contributions\nC. E., K.S, R. H., M.G., R.P., and L.V. planned\nand managed the experiment with inputs from all\nthe co-authors. M.G., and L.V., managed the pho-\ntocathode laser system. L.C., and A.B. designed\nand characterized the capillary system. C. E., K.S,\nR. H., M.G., R.P., and L.V. carried out the exper-\nimental campaign, performed the data analysis\nand numerical simulations. A.M. and C.E. con-\ncept",
+        "and numerical simulations. A.M. and C.E. con-\nceptualized the experiment. The manuscript was\nwritten by C. E., K.S, R. H., M.G., R.P., and L.V.\nwith inputs from all the co-authors. All authors\nextensively discussed the results and reviewed the\nmanuscript.\nCompeting interests\nThe authors declare no competing interests.\nDeclarations\nThis work has received funding from the United\nStates Department of Energy Early Career\nResearch Program Award.\nReferences\n[1] Durante, M., Orecchia, R. & Loeffler, J.",
+        "ences\n[1] Durante, M., Orecchia, R. & Loeffler, J. S.\nCharged-particle therapy in cancer: clini-\ncal uses and future perspectives.Nature\nReviews Clinical Oncology14, 483–495\n(2017). URL http://dx.doi.org/10.1038/\nnrclinonc.2017.30.\n[2] lightsources.org. lightsources.org: The world-\nwide light source directory. https://\nlightsources.org/ (2025). Accessed: 2025-03-\n08.\n[3] Shiltsev, V. & Zimmermann, F. Modern and\nfuture colliders.Reviews of Modern Physics\n93, 015006 (2021). URL https://doi.org/10.",
+        "Physics\n93, 015006 (2021). URL https://doi.org/10.\n1103/RevModPhys.93.015006.\n[4] Blazey, J.et al.Accelerator and beam\nphysics roadmap. Roadmap, U.S. Depart-\nment of Energy, Office of Science, Office\nof High Energy Physics (2023). URL\nhttps://science.osti.gov/hep/-/media/hep/\npdf/2022/ABP Roadmap 2023 final.pdf.\nAccessed: 2025-03-08.\n[5] Pompili, R.et al.Free-electron lasing\nwith compact beam-driven plasma wake-\nfield accelerator.Nature605, 659–\n662 (2022). URL https://doi.org/10.1038/\ns41586-02",
+        "662 (2022). URL https://doi.org/10.1038/\ns41586-022-04589-1.\n[6] Galletti, M.et al.Prospects for free-\nelectron lasers powered by plasma-wakefield-\naccelerated beams.Nature Photonics18,\n780–791 (2024). URL http://dx.doi.org/10.\n1038/s41566-024-01474-3.\n[7] Sessler, A. & Wilson, E. S.Engines of Dis-\ncovery: A Century of Particle Accelerators\nRevised and expanded edition edn (World\nScientific, 2014).\n[8] Hemsing, E., Stupakov, G., Xiang, D. &\nZholents, A. Beam by design: Laser manip-\nulation of el",
+        "nts, A. Beam by design: Laser manip-\nulation of electrons in modern accelerators.\nReviews of Modern Physics86, 897–941\n(2014). URL http://dx.doi.org/10.1103/\nRevModPhys.86.897.\n[9] Matheron, A.et al.Probing strong-field qed\nin beam-plasma collisions.Communications\nPhysics6(2023). URL http://dx.doi.org/10.\n1038/s42005-023-01263-4.\n[10] Cesar, D.et al.Ultrafast quantum dynam-\nics driven by the strong space-charge field\nof a relativistic electron beam.Optica10,\n1 (2022). URL http://dx.doi.org/10.13",
+        "am.Optica10,\n1 (2022). URL http://dx.doi.org/10.1364/\nOPTICA.471773.\n10\n\n[11] Kim, S., M¨ uller, C. & Voitkiv, A. Coher-\nent ionization of atoms by dense beams\nof extreme relativistic electrons.Physical\nReview Letters136(2026). URL http://dx.\ndoi.org/10.1103/knz2-4fw4.\n[12] Benedetti, A., Tamburini, M. & Keitel, C. H.\nGiant collimated gamma-ray flashes.Nature\nPhotonics12, 319–323 (2018). URL http://\ndx.doi.org/10.1038/s41566-018-0139-y.\n[13] Berrah, N.et al.Attosecond x-ray sources,\nmethods, and",
+        "ah, N.et al.Attosecond x-ray sources,\nmethods, and applications at present and\nfuture free-electron lasers: tutorial.Advances\nin Optics and Photonics17, 623–725 (2025).\n[14] Talman, R. Novel relativistic effect important\nin accelerators.Physical Review Letters56,\n1429–1432 (1986). URL http://dx.doi.org/\n10.1103/PhysRevLett.56.1429.\n[15] Nakazato, T.et al.Observation of coher-\nent synchrotron radiation.Physical Review\nLetters63, 1245–1248 (1989). URL http:\n//dx.doi.org/10.1103/PhysRevLett.63.1245",
+        "URL http:\n//dx.doi.org/10.1103/PhysRevLett.63.1245.\n[16] Saldin, E., Schneidmiller, E. & Yurkov,\nM. On the coherent radiation of an elec-\ntron bunch moving in an arc of a circle.\nNuclear Instruments and Methods in Physics\nResearch Section A: Accelerators, Spectrom-\neters, Detectors and Associated Equipment\n398, 373–394 (1997). URL http://dx.doi.\norg/10.1016/S0168-9002(97)00822-X.\n[17] Braun, H., Chautard, F., Corsini, R.,\nRaubenheimer, T. O. & Tenenbaum, P. Emit-\ntance growth during bunch compre",
+        "nenbaum, P. Emit-\ntance growth during bunch compression in\nthe ctf-ii.Physical Review Letters84,\n658–661 (2000). URL http://dx.doi.org/10.\n1103/PhysRevLett.84.658.\n[18] Di Mitri, S. Maximum brightness of linac-\ndriven electron beams in the presence of\ncollective effects.Physical Review Spe-\ncial Topics - Accelerators and Beams16\n(2013). URL http://dx.doi.org/10.1103/\nPhysRevSTAB.16.050701.\n[19] Swanson, K. K.et al.Longitudinal dynam-\nics of extreme plasma-based compression of\nelectron beams.Phys",
+        "me plasma-based compression of\nelectron beams.Physical Review Accelerators\nand Beams29(2026). URL http://dx.doi.\norg/10.1103/ggd1-pt1y.\n[20] Strickland, D. & Mourou, G. Compression of\namplified chirped optical pulses.Optics Com-\nmunications55, 447–449 (1985). URL http:\n//dx.doi.org/10.1016/0030-4018(85)90151-8.\n[21] Strickland, D. Nobel lecture: Generating\nhigh-intensity ultrashort optical pulses.\nRev. Mod. Phys.91, 030502 (2019).\nURL https://link.aps.org/doi/10.1103/\nRevModPhys.91.030502.\n[22]",
+        "k.aps.org/doi/10.1103/\nRevModPhys.91.030502.\n[22] Maine, P., Strickland, D., Bado, P., Pessot,\nM. & Mourou, G. Generation of ultrahigh\npeak power pulses by chirped pulse amplifica-\ntion.IEEE Journal of Quantum Electronics\n24, 398–403 (1988). URL http://dx.doi.org/\n10.1109/3.137.\n[23] Mourou, G. A., Tajima, T. & Bulanov,\nS. V. Optics in the relativistic regime.\nReviews of Modern Physics78, 309–371\n(2006). URL http://dx.doi.org/10.1103/\nRevModPhys.78.309.\n[24] Mourou, G. Nobel lecture: Extreme lig",
+        "78.309.\n[24] Mourou, G. Nobel lecture: Extreme light\nphysics and application.Reviews of Modern\nPhysics91(2019). URL http://dx.doi.org/\n10.1103/RevModPhys.91.030501.\n[25] Tibai, Z.et al.Proposal for carrier-\nenvelope-phase stable single-cycle attosecond\npulse generation in the extreme-ultraviolet\nrange.Physical Review Letters113\n(2014). URL http://dx.doi.org/10.1103/\nPhysRevLett.113.104801.\n[26] Emma, C.et al.Terawatt attosecond x-ray\nsource driven by a plasma accelerator.APL\nPhotonics6(2021). UR",
+        "n by a plasma accelerator.APL\nPhotonics6(2021). URL http://dx.doi.org/\n10.1063/5.0050693.\n[27] Hessami, R.et al.Wavelength scaling\nand multicolor operation of a plasma-driven\nattosecond x-ray source via harmonic gen-\neration.Physical Review Accelerators and\nBeams27(2024). URL http://dx.doi.org/10.\n1103/PhysRevAccelBeams.27.070701.\n11\n\n[28] Morgan, J., Sudar, N., Emma, C. & Marinelli,\nA. Simulations of single-cycle waveform con-\ntrol of undulator radiation.Physical Review\nAccelerators and Beams29",
+        "radiation.Physical Review\nAccelerators and Beams29(2026). URL\nhttp://dx.doi.org/10.1103/g653-qmwq.\n[29] Esarey, E., Schroeder, C. B. & Leemans,\nW. P. Physics of laser-driven plasma-based\nelectron accelerators.Reviews of Modern\nPhysics81, 1229–1285 (2009). URL http:\n//dx.doi.org/10.1103/RevModPhys.81.1229.\n[30] Lindstrøm, C. A.et al.Beam-driven plasma-\nwakefield acceleration (2025). URL https://\narxiv.org/abs/2504.05558.\n[31] Gover, A.et al.Superradiant and stimulated-\nsuperradiant emission of bu",
+        "adiant and stimulated-\nsuperradiant emission of bunched electron\nbeams.Reviews of Modern Physics91\n(2019). URL http://dx.doi.org/10.1103/\nRevModPhys.91.035003.\n[32] Pompili, R.et al.SPARC LAB facility for\nadvanced acceleration and radiation exper-\niments.Physical Review Accelerators and\nBeams29(2026). URL https://doi.org/10.\n1103/rnz7-3qyj.\n[33] Pompili, R.et al.Time-resolved study of\nnonlinear photoemission in radio-frequency\nphotoinjectors.Optics Letters46, 2844–2847\n(2021).\n[34] Serafini, L.",
+        "cs Letters46, 2844–2847\n(2021).\n[34] Serafini, L. & Ferrario, M. Velocity bunching\nin photo-injectors.AIP Conference Proceed-\nings581, 87–106 (2001). URL https://doi.\norg/10.1063/1.1401564.\n[35] Ferrario, M.et al.Laser comb with veloc-\nity bunching: Preliminary results at sparc.\nNuclear Instruments and Methods in Physics\nResearch A637, 43 (2011).\n[36] Pompili, R.et al.Compact and tunable focus-\ning device for plasma wakefield acceleration.\nReview of Scientific Instruments89, 033302\n(2018).\n[37]",
+        "of Scientific Instruments89, 033302\n(2018).\n[37] Pompili, R.et al.Focusing of high-brightness\nelectron beams with active-plasma lenses.\nPhysical review letters121, 174801 (2018).\n[38] Rosenzweig, J. B., Breizman, B., Katsouleas,\nT. & Su, J. J. Acceleration and focus-\ning of electrons in two-dimensional nonlinear\nplasma wake fields.Physical Review A44,\nR6189–R6192 (1991). URL http://dx.doi.\norg/10.1103/PhysRevA.44.R6189.\n[39] Campbell, L. T. & McNeil, B. W. J. Puffin:\nA three dimensional, unaver",
+        "Neil, B. W. J. Puffin:\nA three dimensional, unaveraged free electron\nlaser simulation code.Physics of Plasmas19,\n093119 (2012).\n[40] Zhang, C.et al.Plasma-wakefield accel-\nerator simultaneously boosts electron beam\nenergy and brightness.Nature Communica-\ntions16(2025). URL http://dx.doi.org/10.\n1038/s41467-025-65742-8.\n[41] Deng, A.et al.Generation and accelera-\ntion of electron bunches from a plasma pho-\ntocathode.Nature Physics15, 1156–1160\n(2019). URL http://dx.doi.org/10.1038/\ns41567-019-061",
+        "19). URL http://dx.doi.org/10.1038/\ns41567-019-0610-9.\n[42] Ferrario, M.et al.Experimental demonstra-\ntion of emittance compensation with velocity\nbunching.Physical review letters104, 054801\n(2010).\n[43] Biagioni, A.et al.Temperature analy-\nsis in the shock waves regime for gas-filled\nplasma capillaries in plasma-based accelera-\ntors.Journal of Instrumentation14, C03002\n(2019).\n[44] Romeo, S.et al.Beam-based characteriza-\ntion of plasma density in a capillary-discharge\nwaveguide.AIP Adv.11, 0652",
+        "n a capillary-discharge\nwaveguide.AIP Adv.11, 065217 (2021).\n[45] Verra, L.et al.Resonant excitation of plasma\nwakefields with a train of relativistic par-\nticle bunches.Phys. Rev. E112, 045205\n(2025). URL https://link.aps.org/doi/10.\n1103/x4xl-4fnp.\n[46] Biagioni, A.et al.Gas-filled capillary-\ndischarge stabilization for plasma-based\naccelerators by means of a laser pulse.Plasma\nPhysics and Controlled Fusion63, 115013\n(2021).\n12\n\n[47] Galletti, M.et al.Stable operation of a\nfree-electron laser",
+        "M.et al.Stable operation of a\nfree-electron laser driven by a plasma accel-\nerator.Physical Review Letters129, 234801\n(2022). URL https://link.aps.org/doi/10.\n1103/PhysRevLett.129.234801.\n[48] Galletti, M.et al.Experimental demon-\nstration of beam-driven wakefield accelera-\ntion in laser-plasma filament.Phys. Rev.\nE(2026). URL https://link.aps.org/doi/10.\n1103/qjd9-p6dy.\n13\n\nExtended Data\nExtended Data Fig. 1:Undulator radia-\ntion simulations.Measured multishot undulator\nspectrum compared with a",
+        "sured multishot undulator\nspectrum compared with a weighted sum of simu-\nlated spectra for 20 pC charge, 30 fs RMS duration\nbeams of 106±3 MeV with linear chirps of 0.20–\n0.40 MeV/µm, compressed at the sameR 56 as the\nmeasured spectrum. Each colored band is the con-\ntribution of one chirp. Error bars, s.d. over shots.\n14"
+      ],
+      "retrieved_sources": [
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 0
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 1
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 2
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 3
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 4
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 5
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 6
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 7
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 8
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 9
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 10
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 11
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 12
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 13
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 14
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 15
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 16
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 17
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 18
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 19
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 20
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 21
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 22
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 23
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 24
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 25
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 26
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 27
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 28
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 29
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 30
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 31
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 32
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 33
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 34
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 35
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 36
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 37
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 38
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 39
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 40
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 41
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 42
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 43
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 44
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 45
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 46
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 47
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 48
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 49
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 50
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 51
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 52
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 53
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 54
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 55
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 56
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 57
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 58
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 59
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 60
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 61
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 62
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 63
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 64
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 65
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 66
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 67
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 68
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 69
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 70
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 71
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 72
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 73
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 74
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 75
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 76
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 77
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 78
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 79
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 80
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 81
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 82
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 83
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 84
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 85
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 86
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 87
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 88
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 89
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 90
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 91
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 92
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 93
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 94
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 95
+        },
+        {
+          "source": "2611.13436v1.pdf",
+          "position": 96
+        }
+      ],
+      "sources": [],
+      "latency_ms": 329261.3,
+      "usage": {
+        "llm_calls": 118,
+        "retries": 13,
+        "input_tokens": 36570,
+        "output_tokens": 9133,
+        "usage_missing_calls": 0,
+        "per_node": {
+          "router": {
+            "llm_calls": 1,
+            "retries": 0,
+            "input_tokens": 319,
+            "output_tokens": 2,
+            "usage_missing_calls": 0,
+            "estimated_cost_usd": 0.00010070000000000001
+          },
+          "summarize": {
+            "llm_calls": 117,
+            "retries": 13,
+            "input_tokens": 36251,
+            "output_tokens": 9131,
+            "usage_missing_calls": 0,
+            "estimated_cost_usd": 0.033702800000000005
+          }
+        },
+        "embedding_calls": 0,
+        "embedding_retries": 0,
+        "embedding_input_tokens": 0,
+        "failed_chunks": 0,
+        "recovered_chunks": 0,
+        "failed_merges": 0,
+        "embedding_estimated_cost_usd": 0.0,
+        "estimated_cost_usd": 0.03380350000000001,
+        "latency_ms": 329261.3
+      },
+      "failed_chunks": 0,
+      "recovered_chunks": 0,
+      "failed_merges": 0
+    }
+  ]
+}
