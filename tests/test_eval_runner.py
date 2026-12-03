@@ -102,12 +102,12 @@ def test_runner_writes_offline_metrics_and_null_judge_scores(tmp_path, monkeypat
         "chunk_size": 80,
         "summarize_chunk_size": 80,
         "chunk_overlap": 10,
-        "summarize_group_size": 8,
+        "summarize_group_size": 16,
         "summarize_workers": 2,
         "summarize_retry_pause_s": 20.0,
         "min_chunk_chars": 0,
         "summarize_sample_ratio": 1.0,
-        "summarize_skip_references": False,
+        "summarize_skip_references": True,
         "k": 2,
         "provider": "fake",
         "model": "",
@@ -260,6 +260,7 @@ def test_runner_skip_references_flag_drops_back_matter_and_reports_count(tmp_pat
         )
         return json.loads(out.read_text(encoding="utf-8"))
 
+    monkeypatch.setenv("DOC_AGENT_SUMMARIZE_SKIP_REFERENCES", "false")
     full = run("full")
     trimmed = run("trimmed", "--summarize-skip-references")
 

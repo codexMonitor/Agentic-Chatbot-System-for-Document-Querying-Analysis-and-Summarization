@@ -224,13 +224,15 @@ extra LLM call; every follow-up turn makes one more. If that call fails, the ori
 
 **Summaries of long documents.** `Summarize the document` summarizes every chunk in parallel and merges
 the summaries in groups until one remains (see [ADR-0007](docs/adr/0007-summarization-strategy.md)).
-Tune it with `DOC_AGENT_SUMMARIZE_GROUP_SIZE` (default 8), `DOC_AGENT_SUMMARIZE_WORKERS` (default 2),
+Tune it with `DOC_AGENT_SUMMARIZE_GROUP_SIZE` (default 16), `DOC_AGENT_SUMMARIZE_WORKERS` (default 2),
 `DOC_AGENT_SUMMARIZE_CHUNK_SIZE` (blank inherits `DOC_AGENT_CHUNK_SIZE`), `DOC_AGENT_MIN_CHUNK_CHARS`
 (default 0, skips none), and `DOC_AGENT_SUMMARIZE_SAMPLE_RATIO` (default 1.0, includes all eligible
-chunks). The chunk-size override controls the stored chunk boundaries used by the summarizer (and
-therefore also affects retrieval chunk boundaries). The sample is deterministic and keeps chunks in
-document order. Runner flags with corresponding names override environment settings for one
-evaluation. `DOC_AGENT_SUMMARIZE_SKIP_REFERENCES` (default `false`, runner flag
+chunks). Reference and back-matter skipping is on by default; set
+`DOC_AGENT_SUMMARIZE_SKIP_REFERENCES=false` to include it. The chunk-size override controls the
+stored chunk boundaries used by the summarizer (and therefore also affects retrieval chunk
+boundaries). The sample is deterministic and keeps chunks in document order. Runner flags with
+corresponding names override environment settings for one evaluation.
+`DOC_AGENT_SUMMARIZE_SKIP_REFERENCES` (default `true`, runner flag
 `--summarize-skip-references`) drops the trailing bibliography and back matter before summarizing:
 from the last "References", "Bibliography", "Tài liệu tham khảo", "Acknowledgments" or "Extended
 Data" heading to the end of a document, and only when that tail looks like reference entries

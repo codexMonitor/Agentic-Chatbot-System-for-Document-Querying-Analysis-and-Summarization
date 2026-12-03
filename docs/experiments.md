@@ -23,3 +23,7 @@ group size 8 → 16: cov 4 / acc 4 / read 4 (mega-ampere error)
 summarize chunk size 500 → 800: cov 3 / acc 3 / read 3 (mega-ampere, attosecond, wrong quadrupole type; leaked instruction text)
 skip chunks shorter than 450 chars: cov 4 / acc 3 / read 2 (mega-ampere, attosecond, "exact" match; unrequested German section; bibliography noise)
 sample ratio 1.0 → 0.5: cov 3 / acc 5 / read 4 (no errors, but omits 650 nm, 13 cm and the four-orders claim)
+
+
+| group size 16, new prompts (v2) | 118 | 36,570 / 9,133 | 0.0338 | 329,261 | cov 4 / acc 2 / read 3 (mega-ampere/attosecond claimed as achieved; chicane "acted as spectrometer"; invented "could be used" paragraph; too long) |
+| group size 16, new prompts, skip references | 93 | 28,625 / 7,810 | 0.0281 | 305,341 | cov 4 / acc 5 / read 4 (no errors found; misses four-orders claim, 0.29 MeV/µm, CPA analogy) |

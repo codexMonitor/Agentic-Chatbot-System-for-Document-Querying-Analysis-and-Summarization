@@ -59,7 +59,7 @@ def test_defaults():
     assert settings.chunk_size == 500
     assert settings.chunk_overlap == 50
     assert settings.retrieval_k == 4
-    assert settings.summarize_skip_references is False
+    assert settings.summarize_skip_references is True
     assert settings.persist_dir == ".doc_agent_data"
     assert settings.max_upload_mb == 20
     assert settings.max_table_rows == 20_000
@@ -70,7 +70,7 @@ def test_defaults():
     assert settings.llm_timeout_s == 60.0
     assert settings.llm_max_retries == 8
     assert settings.summarize_workers == 2
-    assert settings.summarize_group_size == 8
+    assert settings.summarize_group_size == 16
     assert settings.summarize_retry_pause_s == 20
     assert settings.summarize_chunk_size is None
     assert settings.min_chunk_chars == 0
