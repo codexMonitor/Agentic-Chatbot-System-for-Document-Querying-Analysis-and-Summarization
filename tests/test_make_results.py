@@ -1,6 +1,7 @@
 import json
-
-from scripts.make_results import main
+import subprocess
+import sys
+from pathlib import Path
 
 
 def test_make_results_reports_json_metrics_missing_values_and_command(tmp_path):
@@ -57,18 +58,18 @@ def test_make_results_reports_json_metrics_missing_values_and_command(tmp_path):
     baseline_path.write_text(json.dumps(baseline), encoding="utf-8")
     final_path.write_text(json.dumps(final), encoding="utf-8")
 
-    assert (
-        main(
-            [
-                "--baseline",
-                str(baseline_path),
-                "--final",
-                str(final_path),
-                "--output",
-                str(output_path),
-            ]
-        )
-        == 0
+    subprocess.run(
+        [
+            sys.executable,
+            str(Path(__file__).resolve().parents[1] / "scripts" / "make_results.py"),
+            "--baseline",
+            str(baseline_path),
+            "--final",
+            str(final_path),
+            "--output",
+            str(output_path),
+        ],
+        check=True,
     )
 
     report = output_path.read_text(encoding="utf-8")
