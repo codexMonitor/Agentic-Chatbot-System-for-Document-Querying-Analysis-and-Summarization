@@ -1,7 +1,7 @@
 """Deterministic language detection and answer-language pinning (no LLM call).
 
 Only Vietnamese and English are supported targets. Detection is a heuristic: Vietnamese when the
-text has Vietnamese-only letters or at least two common unaccented Vietnamese words, else English.
+text has enough Vietnamese-only letters or function words (see `detect_language`), else English.
 `wrong_language` compares small function-word counts (English, Vietnamese, German, French,
 Spanish) and flags an answer only when another language clearly dominates the pinned one.
 """
@@ -27,7 +27,12 @@ _VI_LETTERS = set(
 )
 _VI_WORDS = {
     "khong", "cua", "nhung", "cac", "duoc", "nao", "nguoi", "toi", "voi", "trong", "nhieu",
-    "tom", "tat", "tai", "lieu", "nay", "gi", "mot",
+    "tom", "tat", "tai", "lieu", "nay", "gi", "mot", "sao", "lai", "quan", "la", "nhu",
+}
+# Accented function words are counted too, so short questions like "Scrum là gì?" qualify.
+_VI_FUNCTION_WORDS = _VI_WORDS | {
+    "là", "của", "và", "không", "gì", "những", "các", "tại", "như", "thế", "nào", "có",
+    "được", "một", "nhiều", "bao", "nhiêu", "này", "với", "trong",
 }
 _WORDS = {
     "en": {
@@ -60,11 +65,19 @@ def _has_vi_letter(token: str) -> bool:
 
 
 def detect_language(text: str) -> str:
-    """Return "vi" for Vietnamese text and "en" otherwise, including empty text."""
-    tokens = _tokens(text)
-    if any(_has_vi_letter(token) for token in tokens):
+    """Return "vi" for Vietnamese text and "en" otherwise, including empty text.
+
+    Vietnamese needs either 25% of the words to be lowercase words with Vietnamese-only letters,
+    or two common Vietnamese function words. Capitalized words are skipped in the letter ratio so
+    Vietnamese names inside an English sentence ("Who is Nguyễn Dũng?") stay English.
+    """
+    raw = _TOKEN.findall(text)
+    if not raw:
+        return ENGLISH
+    accented = sum(token[0].islower() and _has_vi_letter(token) for token in raw)
+    if accented / len(raw) >= 0.25:
         return VIETNAMESE
-    if sum(token in _VI_WORDS for token in tokens) >= 2:
+    if sum(token.lower() in _VI_FUNCTION_WORDS for token in raw) >= 2:
         return VIETNAMESE
     return ENGLISH
 
