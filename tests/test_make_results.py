@@ -37,7 +37,9 @@ def test_make_results_reports_json_metrics_missing_values_and_command(tmp_path):
         "usage": {
             "input_tokens": 1234,
             "output_tokens": 321,
-            "estimated_cost_usd": 0.01234567,
+            "estimated_cost_usd": None,
+            "llm_estimated_cost_usd": 0.01234567,
+            "language_retries": 2,
         },
         "metrics": {
             "intent_accuracy": 0.928571,
@@ -82,7 +84,9 @@ def test_make_results_reports_json_metrics_missing_values_and_command(tmp_path):
     assert "| Expected LLM calls | 28 | 22 |" in report
     assert "| Actual LLM calls | 28 | 21 |" in report
     assert "| Input tokens | n/a | 1234 |" in report
-    assert "| Estimated cost (USD) | n/a | 0.01234567 |" in report
+    assert "| Estimated cost (USD) | n/a | n/a |" in report
+    assert "| LLM-only estimated cost (USD) | n/a | 0.01234567 |" in report
+    assert "| Language retries | n/a | 2 |" in report
     assert "## Differences between the runs" in report
     assert "`summarize_skip_references`: `n/a` → `true`" in report
     assert "## How to reproduce" in report

@@ -17,6 +17,7 @@ def make_qa(llm: LLMService, store: VectorStore, k: int = 4) -> Callable[[AgentS
                 "I couldn't find anything relevant in the ingested documents.",
                 context=[],
                 sources=[],
+                language_retries=0,
             )
         return answer_with_sources(llm, QA, question, chunks, "qa")
 

@@ -332,3 +332,26 @@ def test_runner_lists_missing_key_facts_for_each_question(tmp_path, monkeypatch)
     }
     assert output["metrics"]["key_fact_answer_rate"] == 0.5
     assert output["metrics"]["key_fact_context_rate"] == 0.5
+
+
+def test_skipped_chunks_is_zero_when_no_summarize_question_runs(tmp_path, monkeypatch, capsys):
+    dataset, docs = _make_offline_inputs(tmp_path, monkeypatch)
+    body = "".join(f"Body paragraph {i} about beams and plasma physics results. " for i in range(8))
+    entries = "".join(
+        f"[{i}] A. Author, Journal {i}, doi:10.1000/abc{i} https://example.org/{i}\n"
+        for i in range(1, 30)
+    )
+    (docs / "notes.txt").write_text(f"{body}\nReferences\n{entries}", encoding="utf-8")
+    out = tmp_path / "qa-only.json"
+
+    main(
+        [
+            "--dataset", str(dataset), "--docs", str(docs), "--summarize-chunk-size", "200",
+            "--chunk-overlap", "20", "--summarize-skip-references", "--out", str(out),
+        ]
+    )
+
+    output = json.loads(out.read_text(encoding="utf-8"))
+    assert output["counts"]["skipped_chunks"] == 0
+    assert output["usage"]["skipped_chunks"] == 0
+    assert "Skipped back-matter chunks" not in capsys.readouterr().out

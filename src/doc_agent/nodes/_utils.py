@@ -6,6 +6,7 @@ from typing import Any
 
 from langchain_core.messages import AIMessage
 
+from doc_agent.nodes._language import answer_instruction, detect_language, wrong_language
 from doc_agent.services.base import Chunk, LLMService
 from doc_agent.services.errors import LLMError, RequestDeadlineExceeded
 from doc_agent.state import AgentState
@@ -103,10 +104,31 @@ def format_context(chunks: list[Chunk]) -> str:
 def answer_with_sources(
     llm: LLMService, prompt: str, question: str, chunks: list[Chunk], node: str
 ) -> dict:
-    """Generate an answer and attach the numbered sources used in its prompt."""
-    answer = llm.invoke(prompt.format(context=format_context(chunks), question=question))
+    """Generate an answer in the question's language and attach the numbered sources.
+
+    If the answer is clearly in another language, ask once more with the same prompt. The second
+    answer is returned either way; a persistent mismatch logs only the node name.
+    """
+    language = detect_language(question)
+    full_prompt = prompt.format(
+        context=format_context(chunks),
+        question=question,
+        language_instruction=answer_instruction(language),
+    )
+    answer = llm.invoke(full_prompt)
+    language_retries = 0
+    if wrong_language(answer, language):
+        language_retries = 1
+        answer = llm.invoke(full_prompt)
+        if wrong_language(answer, language):
+            logger.warning("node=%s answer language still differs after retry", node)
     warn_invalid_citations(answer, len(chunks), node)
-    return reply(answer, context=chunks, sources=source_refs(chunks))
+    return reply(
+        answer,
+        context=chunks,
+        sources=source_refs(chunks),
+        language_retries=language_retries,
+    )
 
 
 def source_refs(chunks: list[Chunk]) -> list[dict]:

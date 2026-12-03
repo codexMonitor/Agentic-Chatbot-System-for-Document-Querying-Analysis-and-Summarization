@@ -237,8 +237,16 @@ corresponding names override environment settings for one evaluation.
 from the last "References", "Bibliography", "Tài liệu tham khảo", "Acknowledgments" or "Extended
 Data" heading to the end of a document, and only when that tail looks like reference entries
 (several `[n]` markers, DOIs or URLs), so a body paragraph that mentions "references" is never cut.
-The number of skipped chunks is logged and the runner reports it as `skipped_chunks`. See [the cost-study runbook](docs/cost-study-runbook.md) for controlled experiments and
+The number of skipped chunks is logged and the runner reports it as `skipped_chunks` (0 when no
+summarize question ran). See [the cost-study runbook](docs/cost-study-runbook.md) for controlled experiments and
 call-count formulas.
+
+Answer language is pinned, not inferred by the model: a deterministic detector (Vietnamese
+diacritics or common Vietnamese words, otherwise English) adds a last line such as `Answer in
+English.` or `Trả lời bằng tiếng Việt.` to the qa, analysis and chat prompts. If a qa or analysis
+answer is clearly in another language, it is retried once; the usage output counts these as
+`language_retries`. The runner also reports `llm_estimated_cost_usd` (LLM calls only) next to
+`estimated_cost_usd`.
 
 The evaluation runner records calls, retry attempts, response-reported tokens, per-node totals and
 cost estimates, including embeddings when their usage and prices are known. Gemini and Anthropic

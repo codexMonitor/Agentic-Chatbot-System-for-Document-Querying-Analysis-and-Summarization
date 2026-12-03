@@ -19,3 +19,4 @@ class AgentState(TypedDict, total=False):
     failed_chunks: int
     recovered_chunks: int
     failed_merges: int
+    language_retries: int

@@ -51,7 +51,7 @@ def test_health_upload_list_chat_and_delete(tmp_path):
         assert response_body["intent"] == "qa"
         assert response_body["answer"] == (
             "[fake-llm:qa] Context: [1] (notes.txt#0) Scrum organizes work into sprints. "
-            "Question: What is Scrum?"
+            "Question: What is Scrum? Answer in English."
         )
         assert response_body["sources"] == [{"n": 1, "source": "notes.txt", "position": 0}]
         assert response_body["provider"] == "fake"

@@ -243,7 +243,9 @@ def run_evaluation(
         )
     )
     expected_calls = _expected_llm_calls(run_rows, n_chunks, settings.summarize_group_size)
-    if settings.summarize_skip_references:
+    if settings.summarize_skip_references and any(
+        row["expected_intent"] == "summarize" for row in run_rows
+    ):
         print_fn(f"Skipped back-matter chunks: {skipped_chunks}")
     print_fn(
         f"Expected LLM calls: {expected_calls} "
@@ -315,6 +317,8 @@ def run_evaluation(
         node_logger.setLevel(original_level)
 
     metrics = calculate_metrics(results, timing_handler.durations_ms)
+    if not any(row["intent"] == "summarize" for row in results):
+        skipped_chunks = 0
     total_usage = attach_costs(
         aggregate_usage(usage_snapshots),
         settings.llm_provider,

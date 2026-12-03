@@ -166,6 +166,8 @@ def _metrics_table(baseline: Mapping[str, Any], final: Mapping[str, Any]) -> str
         ("Input tokens", ("usage", "input_tokens")),
         ("Output tokens", ("usage", "output_tokens")),
         ("Estimated cost (USD)", ("usage", "estimated_cost_usd")),
+        ("LLM-only estimated cost (USD)", ("usage", "llm_estimated_cost_usd")),
+        ("Language retries", ("usage", "language_retries")),
     ):
         rows.append(
             (label, _display(_at_path(baseline, *path)), _display(_at_path(final, *path)))
