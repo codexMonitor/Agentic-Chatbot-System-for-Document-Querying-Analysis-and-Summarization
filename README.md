@@ -157,6 +157,8 @@ scripts\        Graph export and results generation
 See the [architecture](docs/architecture.md), generated [graph](docs/graph.mmd), and
 [ADR index](docs/adr/README.md).
 
+See the [report evidence guide](docs/report-evidence.md) for human-run traces and figures.
+
 ## Extension recipes
 
 - Add a capability with a node factory, graph node and router-map entry, and router prompt update.
