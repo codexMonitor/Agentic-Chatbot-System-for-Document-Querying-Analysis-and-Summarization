@@ -20,5 +20,6 @@
 | [0015](0015-excel-csv-ingestion.md) | Read Excel and CSV tables as cited text chunks | Accepted | Convert tables to bounded chunks with headers and row references. |
 | [0016](0016-summary-resilience.md) | Preserve partial summaries during provider failures | Accepted | Retry failed summary parts and preserve completed work. |
 | [0017](0017-summary-defaults.md) | Use the lowest-cost rated summary settings by default | Accepted | Use group size 16 and skip reference back matter by default. |
+| [0018](0018-local-fresh-clone-check.md) | Use a local source for the T5.6 fresh-clone check | Accepted for T5.6 | Verify the committed branch in a temporary local clone rather than cloning GitHub. |
 
 Open decisions are listed in [proposed.md](proposed.md).
