@@ -183,7 +183,7 @@ def test_xlsx_tables_repeat_sheet_header_and_citation_per_chunk(tmp_path):
     q3_chunks = [chunk for chunk in chunks if 'Sheet "Q3"' in chunk]
     assert len(q3_chunks) > 2
     for chunk in q3_chunks:
-        assert "Citation: report.xlsx, Sheet \"Q3\", rows " in chunk
+        assert 'Citation: report.xlsx, Sheet "Q3", rows ' in chunk
         assert 'Sheet: "Q3"' in chunk
         assert "| Region | Revenue | As of |" in chunk
     assert "2,400" in "\n".join(q3_chunks)

@@ -5,9 +5,7 @@ from collections import defaultdict
 
 from doc_agent.services.base import Chunk
 
-_KEYWORDS = (
-    r"references|bibliography|tài liệu tham khảo|acknowledge?ments?|extended data"
-)
+_KEYWORDS = r"references|bibliography|tài liệu tham khảo|acknowledge?ments?|extended data"
 _HEADING = re.compile(
     rf"^[ \t]*(?:#{{1,6}}[ \t]*|\d{{1,2}}[.)]?[ \t]+)?(?:{_KEYWORDS})[ \t]*:?[ \t]*"
     r"(?:$|(?=\[\d{1,3}\]))",

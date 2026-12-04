@@ -43,15 +43,11 @@ def _dimension_bounds(reference: str) -> tuple[int, int]:
     return int(match.group(2)), _column_number(end)
 
 
-def _preflight_xlsx(
-    path: Path, include_hidden_sheets: bool, max_rows: int, max_cells: int
-) -> None:
+def _preflight_xlsx(path: Path, include_hidden_sheets: bool, max_rows: int, max_cells: int) -> None:
     try:
         with ZipFile(path) as archive:
             workbook = ElementTree.fromstring(archive.read("xl/workbook.xml"))
-            relationships = ElementTree.fromstring(
-                archive.read("xl/_rels/workbook.xml.rels")
-            )
+            relationships = ElementTree.fromstring(archive.read("xl/_rels/workbook.xml.rels"))
             relationships_by_id = {
                 item.attrib["Id"]: item.attrib
                 for item in relationships.findall(f"{_PACKAGE_REL_NS}Relationship")
@@ -79,9 +75,7 @@ def _preflight_xlsx(
                             sheet_rows = max(sheet_rows, rows)
                             sheet_columns = max(sheet_columns, columns)
                         elif element.tag == f"{_MAIN_NS}row":
-                            sheet_rows = max(
-                                sheet_rows, int(element.attrib.get("r", "0"))
-                            )
+                            sheet_rows = max(sheet_rows, int(element.attrib.get("r", "0")))
                         elif element.tag == f"{_MAIN_NS}c":
                             row, column = _dimension_bounds(element.attrib["r"])
                             sheet_rows = max(sheet_rows, row)
@@ -137,9 +131,7 @@ def _load_docx(path: Path) -> str:
 
 
 def _load_csv(path: Path) -> str:
-    return "\n\n".join(
-        _load_csv_chunks(path, 500, DEFAULT_MAX_TABLE_ROWS, DEFAULT_MAX_TABLE_CELLS)
-    )
+    return "\n\n".join(_load_csv_chunks(path, 500, DEFAULT_MAX_TABLE_ROWS, DEFAULT_MAX_TABLE_CELLS))
 
 
 def _load_xlsx(path: Path) -> str:
@@ -195,9 +187,7 @@ def load_text(
         raise ValueError("max_table_rows and max_table_cells must be positive")
     loader = _validate_file(path, max_upload_mb)
     if path.suffix.lower() == ".csv":
-        text = "\n\n".join(
-            _load_csv_chunks(path, 500, max_table_rows, max_table_cells)
-        )
+        text = "\n\n".join(_load_csv_chunks(path, 500, max_table_rows, max_table_cells))
     elif path.suffix.lower() == ".xlsx":
         text = "\n\n".join(
             _load_xlsx_chunks(
@@ -308,43 +298,35 @@ def _make_row_chunks(
     return groups
 
 
-def _load_csv_chunks(
-    path: Path, chunk_size: int, max_rows: int, max_cells: int
-) -> list[str]:
+def _load_csv_chunks(path: Path, chunk_size: int, max_rows: int, max_cells: int) -> list[str]:
     rows = []
     max_width = 0
     try:
         with path.open(encoding="utf-8-sig", newline="") as handle:
             for row_number, row in enumerate(csv.reader(handle), start=1):
                 if row_number > max_rows:
-                    raise ValueError(
-                        f"{path.name} exceeds DOC_AGENT_MAX_TABLE_ROWS ({max_rows})"
-                    )
+                    raise ValueError(f"{path.name} exceeds DOC_AGENT_MAX_TABLE_ROWS ({max_rows})")
                 rows.append(row)
                 max_width = max(max_width, len(row))
                 if row_number * max_width > max_cells:
-                    raise ValueError(
-                        f"{path.name} exceeds DOC_AGENT_MAX_TABLE_CELLS ({max_cells})"
-                    )
+                    raise ValueError(f"{path.name} exceeds DOC_AGENT_MAX_TABLE_CELLS ({max_cells})")
     except UnicodeDecodeError as error:
         raise ValueError(f"{path.name} is not valid UTF-8 CSV") from error
     except csv.Error as error:
         raise ValueError(f"cannot read CSV {path.name}: {error}") from error
-    nonempty_rows = [(number, row) for number, row in enumerate(rows, start=1) if any(
-        not _is_empty(value) for value in row
-    )]
+    nonempty_rows = [
+        (number, row)
+        for number, row in enumerate(rows, start=1)
+        if any(not _is_empty(value) for value in row)
+    ]
     if not nonempty_rows:
         return []
 
     header_number, header_values = nonempty_rows[0]
     width = max(len(row) for _, row in nonempty_rows)
-    expanded = [
-        (number, row + [""] * (width - len(row))) for number, row in nonempty_rows
-    ]
+    expanded = [(number, row + [""] * (width - len(row))) for number, row in nonempty_rows]
     used_columns = [
-        index
-        for index in range(width)
-        if any(not _is_empty(row[index]) for _, row in expanded)
+        index for index in range(width) if any(not _is_empty(row[index]) for _, row in expanded)
     ]
     compact = [(number, [row[index] for index in used_columns]) for number, row in expanded]
     header = next(row for number, row in compact if number == header_number)
@@ -400,9 +382,7 @@ def _load_xlsx_chunks(
                         if len(missing_cache_samples) < 5:
                             missing_cache_samples.append(formula_cell.coordinate)
                 if any(not _is_empty(value) for value in formula_values):
-                    sheet_rows.append(
-                        (row_number, [cell.value for cell in cached_row])
-                    )
+                    sheet_rows.append((row_number, [cell.value for cell in cached_row]))
             if missing_cache_count:
                 samples = ", ".join(missing_cache_samples)
                 warnings.warn(
@@ -416,8 +396,7 @@ def _load_xlsx_chunks(
                 continue
             width = max(len(values) for _, values in sheet_rows)
             expanded = [
-                (number, values + [None] * (width - len(values)))
-                for number, values in sheet_rows
+                (number, values + [None] * (width - len(values))) for number, values in sheet_rows
             ]
             used_columns = [
                 index
@@ -425,8 +404,7 @@ def _load_xlsx_chunks(
                 if any(not _is_empty(values[index]) for _, values in expanded)
             ]
             compact = [
-                (number, [values[index] for index in used_columns])
-                for number, values in expanded
+                (number, [values[index] for index in used_columns]) for number, values in expanded
             ]
             header_row = compact[0]
             data_rows = compact[1:]

@@ -25,6 +25,7 @@ def parse_intent(raw: str) -> str:
 
 def make_router(llm: LLMService) -> Callable[[AgentState], dict[str, Any]]:
     """Route a question to the intent selected by the LLM, with a QA fallback."""
+
     def run(state: AgentState) -> dict:
         try:
             raw = llm.invoke(ROUTER.format(question=question_text(state)))

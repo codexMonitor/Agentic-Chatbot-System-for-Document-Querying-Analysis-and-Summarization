@@ -182,7 +182,8 @@ def test_runner_records_and_aggregates_summary_outcomes(tmp_path, monkeypatch):
             return super().invoke(prompt)
 
     output = run_evaluation(
-        dataset, docs,
+        dataset,
+        docs,
         Settings(chunk_size=10, chunk_overlap=0, summarize_retry_pause_s=0),
         out_path=tmp_path / "output.json",
         include_summarize=True,
@@ -253,8 +254,17 @@ def test_runner_skip_references_flag_drops_back_matter_and_reports_count(tmp_pat
         out = tmp_path / f"{name}.json"
         main(
             [
-                "--dataset", str(dataset), "--docs", str(docs), "--include-summarize",
-                "--summarize-chunk-size", "200", "--chunk-overlap", "20", "--out", str(out),
+                "--dataset",
+                str(dataset),
+                "--docs",
+                str(docs),
+                "--include-summarize",
+                "--summarize-chunk-size",
+                "200",
+                "--chunk-overlap",
+                "20",
+                "--out",
+                str(out),
                 *flags,
             ]
         )
@@ -346,8 +356,17 @@ def test_skipped_chunks_is_zero_when_no_summarize_question_runs(tmp_path, monkey
 
     main(
         [
-            "--dataset", str(dataset), "--docs", str(docs), "--summarize-chunk-size", "200",
-            "--chunk-overlap", "20", "--summarize-skip-references", "--out", str(out),
+            "--dataset",
+            str(dataset),
+            "--docs",
+            str(docs),
+            "--summarize-chunk-size",
+            "200",
+            "--chunk-overlap",
+            "20",
+            "--summarize-skip-references",
+            "--out",
+            str(out),
         ]
     )
 

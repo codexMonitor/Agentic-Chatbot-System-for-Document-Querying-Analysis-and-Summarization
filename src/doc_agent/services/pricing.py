@@ -16,8 +16,10 @@ def _load_prices(path: Path = _PRICING_FILE) -> dict[tuple[str, str], dict[str, 
         raise ValueError(f"{path}: expected a JSON list of model price entries")
     prices = {}
     for row in data:
-        if not isinstance(row, dict) or not isinstance(row.get("provider"), str) or not isinstance(
-            row.get("model"), str
+        if (
+            not isinstance(row, dict)
+            or not isinstance(row.get("provider"), str)
+            or not isinstance(row.get("model"), str)
         ):
             raise ValueError(f"{path}: each price entry needs provider and model strings")
         prices[(row["provider"], row["model"])] = row
@@ -70,8 +72,7 @@ def attach_costs(
         input_rate = embedding_entry.get("input_usd_per_million") if embedding_entry else None
         if not _valid_rate(input_rate):
             logger.warning(
-                "No embedding input price for provider=%s model=%s; "
-                "estimated_cost_usd is null.",
+                "No embedding input price for provider=%s model=%s; estimated_cost_usd is null.",
                 embedding_provider,
                 embedding_model,
             )
@@ -83,9 +84,7 @@ def attach_costs(
     result["embedding_estimated_cost_usd"] = embedding_cost
     result["llm_estimated_cost_usd"] = llm_cost
     result["estimated_cost_usd"] = (
-        llm_cost + embedding_cost
-        if llm_cost is not None and embedding_cost is not None
-        else None
+        llm_cost + embedding_cost if llm_cost is not None and embedding_cost is not None else None
     )
     return result
 

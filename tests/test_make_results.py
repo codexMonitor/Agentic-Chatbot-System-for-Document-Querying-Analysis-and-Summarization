@@ -91,8 +91,8 @@ def test_make_results_reports_json_metrics_missing_values_and_command(tmp_path):
     assert "`summarize_skip_references`: `n/a` → `true`" in report
     assert "## How to reproduce" in report
     assert "does not record the embedding provider/model" in report
-    assert "$env:DOC_AGENT_SUMMARIZE_GROUP_SIZE = \"16\"" in report
-    assert "$env:DOC_AGENT_SUMMARIZE_SKIP_REFERENCES = \"true\"" in report
+    assert '$env:DOC_AGENT_SUMMARIZE_GROUP_SIZE = "16"' in report
+    assert '$env:DOC_AGENT_SUMMARIZE_SKIP_REFERENCES = "true"' in report
     assert (
         "python -m doc_agent.eval --dataset 'eval\\dataset.jsonl' --docs 'eval\\docs' "
         "--k 4 --chunk-size 500 --chunk-overlap 50 "

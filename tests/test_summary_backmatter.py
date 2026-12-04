@@ -23,8 +23,16 @@ def chunks_of(texts, source="paper.txt"):
 
 @pytest.mark.parametrize(
     "heading",
-    ["References", "REFERENCES", "Bibliography", "Tài liệu tham khảo", "TÀI LIỆU THAM KHẢO",
-     "## References", "7. References", "References:"],
+    [
+        "References",
+        "REFERENCES",
+        "Bibliography",
+        "Tài liệu tham khảo",
+        "TÀI LIỆU THAM KHẢO",
+        "## References",
+        "7. References",
+        "References:",
+    ],
 )
 def test_trailing_references_are_dropped(heading):
     chunks = chunks_of([*BODY, heading + "\n" + ENTRIES[0], *ENTRIES[1:]])

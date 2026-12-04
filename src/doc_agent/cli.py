@@ -28,9 +28,7 @@ def main(argv: list[str] | None = None) -> int:
         default="cli",
         help="conversation id; reuse it to continue an earlier conversation (default: cli)",
     )
-    parser.add_argument(
-        "-v", "--verbose", action="store_true", help="retained for compatibility"
-    )
+    parser.add_argument("-v", "--verbose", action="store_true", help="retained for compatibility")
     args = parser.parse_args(argv)
 
     return _run(args)
