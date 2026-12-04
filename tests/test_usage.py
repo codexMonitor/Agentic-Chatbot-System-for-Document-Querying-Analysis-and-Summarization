@@ -129,10 +129,7 @@ def test_tracker_aggregates_node_usage_safely_across_workers():
         "### TASK: analysis\n---\nquestion",
     ] * 10
     with tracker.activate(), ThreadPoolExecutor(max_workers=8) as pool:
-        futures = [
-            pool.submit(copy_context().run, llm.invoke, prompt)
-            for prompt in prompts
-        ]
+        futures = [pool.submit(copy_context().run, llm.invoke, prompt) for prompt in prompts]
         [future.result() for future in futures]
 
     usage = tracker.snapshot()

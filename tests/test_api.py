@@ -82,9 +82,7 @@ def test_summary_failure_counts_reach_api_and_do_not_leak_to_next_turn(tmp_path)
             "/chat", json={"thread_id": "test", "message": "Summarize the document"}
         ).json()
         assert "Note: 1 of 2 parts could not be processed" in response["answer"]
-        for key, value in {
-            "failed_chunks": 1, "recovered_chunks": 0, "failed_merges": 0
-        }.items():
+        for key, value in {"failed_chunks": 1, "recovered_chunks": 0, "failed_merges": 0}.items():
             assert response[key] == response["usage"][key] == value
         next_response = client.post(
             "/chat", json={"thread_id": "test", "message": "What is Scrum?"}

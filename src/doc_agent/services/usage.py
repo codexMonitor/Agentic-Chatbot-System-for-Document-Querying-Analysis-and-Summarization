@@ -111,9 +111,7 @@ class UsageTracker:
                 tracker._embedding_calls.append(_EmbeddingCall(retry=True))
             _ACTIVE_EMBEDDING_CALL.set((tracker, index))
 
-    def record_llm_usage(
-        self, input_tokens: int | None, output_tokens: int | None
-    ) -> None:
+    def record_llm_usage(self, input_tokens: int | None, output_tokens: int | None) -> None:
         """Attach token counts to the active attempt and mark it as answered."""
         active = _ACTIVE_LLM_CALL.get()
         if active is not None and active[0] is self:
@@ -156,9 +154,7 @@ class UsageTracker:
             },
             "embedding_calls": len(embedding_calls),
             "embedding_retries": sum(call.retry for call in embedding_calls),
-            "embedding_input_tokens": _token_total(
-                [call.input_tokens for call in embedding_calls]
-            ),
+            "embedding_input_tokens": _token_total([call.input_tokens for call in embedding_calls]),
         }
 
 

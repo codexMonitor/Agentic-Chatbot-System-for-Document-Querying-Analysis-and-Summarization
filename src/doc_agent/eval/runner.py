@@ -107,9 +107,7 @@ def _read_dataset(path: Path) -> list[dict[str, Any]]:
     return rows
 
 
-def _prepare_documents(
-    docs_dir: Path, settings: Settings
-) -> list[_PreparedDocument]:
+def _prepare_documents(docs_dir: Path, settings: Settings) -> list[_PreparedDocument]:
     if not docs_dir.is_dir():
         raise ValueError(f"documents directory does not exist: {docs_dir}")
     paths = sorted(

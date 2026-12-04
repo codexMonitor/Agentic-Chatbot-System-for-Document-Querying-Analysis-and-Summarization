@@ -14,13 +14,17 @@ from doc_agent.services.vectorstore import InMemoryVectorStore
         ),
         ("Here's the summary: The beam is 5 kA.", "The beam is 5 kA."),
         ("Below is a summary of the text:\nAlpha.", "Alpha."),
-        ("The beam is 5 kA. (written in English, matching the majority language of the inputs)",
-         "The beam is 5 kA."),
+        (
+            "The beam is 5 kA. (written in English, matching the majority language of the inputs)",
+            "The beam is 5 kA.",
+        ),
         ("Chùm tia mạnh. (viết bằng tiếng Việt, theo ngôn ngữ chính)", "Chùm tia mạnh."),
         # Conservative: real content is untouched.
         ("Here is the thing: the summary is wrong.", "Here is the thing: the summary is wrong."),
-        ("Here is why we care\nabout summary: it matters.",
-         "Here is why we care\nabout summary: it matters."),
+        (
+            "Here is why we care\nabout summary: it matters.",
+            "Here is why we care\nabout summary: it matters.",
+        ),
         ("The laser (in Vietnam) works.", "The laser (in Vietnam) works."),
         (
             "The method (see Fig. 2) works (in English labs).",

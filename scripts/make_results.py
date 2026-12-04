@@ -147,9 +147,7 @@ def _metrics_table(baseline: Mapping[str, Any], final: Mapping[str, Any]) -> str
             ("metrics", "avg_latency_ms", "per_question"),
         ),
     ):
-        rows.append(
-            (label, _latency(_at_path(baseline, *path)), _latency(_at_path(final, *path)))
-        )
+        rows.append((label, _latency(_at_path(baseline, *path)), _latency(_at_path(final, *path))))
     for node in nodes:
         path = ("metrics", "avg_latency_ms", "per_node", node)
         rows.append(
@@ -169,15 +167,11 @@ def _metrics_table(baseline: Mapping[str, Any], final: Mapping[str, Any]) -> str
         ("LLM-only estimated cost (USD)", ("usage", "llm_estimated_cost_usd")),
         ("Language retries", ("usage", "language_retries")),
     ):
-        rows.append(
-            (label, _display(_at_path(baseline, *path)), _display(_at_path(final, *path)))
-        )
+        rows.append((label, _display(_at_path(baseline, *path)), _display(_at_path(final, *path))))
     return _table(rows)
 
 
-def _settings_sections(
-    baseline: Mapping[str, Any], final: Mapping[str, Any]
-) -> tuple[str, str]:
+def _settings_sections(baseline: Mapping[str, Any], final: Mapping[str, Any]) -> tuple[str, str]:
     baseline_settings = baseline.get("settings", {})
     final_settings = final.get("settings", {})
     if not isinstance(baseline_settings, Mapping) or not isinstance(final_settings, Mapping):
@@ -241,9 +235,7 @@ def _reproduction_command(baseline: Mapping[str, Any]) -> str:
     return "\n".join([*env_lines, command])
 
 
-def generate_results_markdown(
-    baseline: Mapping[str, Any], final: Mapping[str, Any]
-) -> str:
+def generate_results_markdown(baseline: Mapping[str, Any], final: Mapping[str, Any]) -> str:
     settings_table, differences = _settings_sections(baseline, final)
     return (
         "# Evaluation results\n\n"

@@ -86,9 +86,11 @@ def load_settings() -> Settings:
         raise ValueError("DOC_AGENT_MIN_CHUNK_CHARS must not be negative")
     if not 0 < summarize_sample_ratio <= 1:
         raise ValueError("DOC_AGENT_SUMMARIZE_SAMPLE_RATIO must be greater than 0 and at most 1")
-    skip_references = env.get(
-        "DOC_AGENT_SUMMARIZE_SKIP_REFERENCES", str(defaults.summarize_skip_references)
-    ).strip().lower()
+    skip_references = (
+        env.get("DOC_AGENT_SUMMARIZE_SKIP_REFERENCES", str(defaults.summarize_skip_references))
+        .strip()
+        .lower()
+    )
     if skip_references not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
         raise ValueError("DOC_AGENT_SUMMARIZE_SKIP_REFERENCES must be a boolean")
     return Settings(

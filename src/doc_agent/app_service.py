@@ -129,8 +129,9 @@ class DocAgentApp:
         }
         tracker = UsageTracker()
         start = time.perf_counter()
-        with tracker.activate(), request_deadline(
-            self._settings.chat_timeout_s, self._settings.summarize_timeout_s
+        with (
+            tracker.activate(),
+            request_deadline(self._settings.chat_timeout_s, self._settings.summarize_timeout_s),
         ):
             result = graph.invoke({"messages": [("user", message)]}, config)
         usage = attach_costs(
