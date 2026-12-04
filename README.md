@@ -109,14 +109,23 @@ pre-commit run --all-files
 
 Tests marked `real` are skipped unless `DOC_AGENT_RUN_REAL=1`. Enabling them calls real providers
 and can consume money or quota; configured provider credentials and services are required. Leave
-the variable unset or set it to `0` for offline tests. Tests disable LangSmith tracing.
+the variable unset or set it to `0` for offline tests. Tests disable LangSmith tracing. No pytest
+test is skipped because the evaluation PDF is missing. In a fresh dev-only install,
+`tests\test_ui.py::test_embedded_ui_starts_with_fake_services` is also skipped if
+`streamlit.testing.v1` is unavailable.
 
 ## Evaluation
 
 The recorded final run uses the following command and the real Gemini/Chroma settings described in
-[results](docs/results.md). It makes real provider calls, consuming quota or money; the PDF
-`2611.13436v1.pdf` must be supplied in `eval\docs` before running. Summaries are skipped by default.
-Review the reference answers as described in [the evaluation notes](eval/README.md).
+[results](docs/results.md). It makes real provider calls, consuming quota or money. Download PDF
+version v1 of [arXiv 2611.13436](https://arxiv.org/abs/2611.13436) and save it as
+`eval\docs\2611.13436v1.pdf`. This third-party PDF is intentionally untracked and `eval\docs` is
+git-ignored; the workbook `eval\docs\sample_financial_report.xlsx` is tracked. The required `--docs`
+argument has no default. The runner ingests all supported files in the specified directory,
+including the workbook. If the PDF is missing, the runner does not check for it and continues, so
+the results do not evaluate the intended paper. It errors if the directory does not exist or has
+no supported documents. Summaries are skipped by default. Review the reference answers as described
+in [the evaluation notes](eval/README.md).
 
 ```powershell
 python -m doc_agent.eval --dataset eval\dataset.jsonl --docs eval\docs --k 4 --chunk-size 500 --chunk-overlap 50 --out eval\results\final.json
