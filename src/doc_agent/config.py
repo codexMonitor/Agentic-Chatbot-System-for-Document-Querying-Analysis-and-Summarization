@@ -56,6 +56,13 @@ class Settings:
         return Path(self.persist_dir) / "checkpoints.sqlite"
 
 
+def _parse_boolean(name: str, value: str) -> bool:
+    value = value.strip().lower()
+    if value not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
+        raise ValueError(f"{name} must be a boolean")
+    return value in {"true", "1", "yes", "on"}
+
+
 def load_settings() -> Settings:
     """Load UTF-8 dotenv settings, with process environment values taking precedence."""
     # Variables already set in the real environment always win over `.env`.
@@ -66,9 +73,9 @@ def load_settings() -> Settings:
         env.get("DOC_AGENT_SUMMARIZE_TIMEOUT_S", defaults.summarize_timeout_s)
     )
     ui_timeout_s = float(env.get("DOC_AGENT_UI_TIMEOUT_S", max(660.0, summarize_timeout_s + 60.0)))
-    include_hidden_sheets = env.get("DOC_AGENT_INCLUDE_HIDDEN_SHEETS", "false").strip().lower()
-    if include_hidden_sheets not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
-        raise ValueError("DOC_AGENT_INCLUDE_HIDDEN_SHEETS must be a boolean")
+    include_hidden_sheets = _parse_boolean(
+        "DOC_AGENT_INCLUDE_HIDDEN_SHEETS", env.get("DOC_AGENT_INCLUDE_HIDDEN_SHEETS", "false")
+    )
     summarize_chunk_size_raw = env.get("DOC_AGENT_SUMMARIZE_CHUNK_SIZE", "").strip()
     summarize_chunk_size = int(summarize_chunk_size_raw) if summarize_chunk_size_raw else None
     min_chunk_chars = int(env.get("DOC_AGENT_MIN_CHUNK_CHARS", defaults.min_chunk_chars))
@@ -86,13 +93,10 @@ def load_settings() -> Settings:
         raise ValueError("DOC_AGENT_MIN_CHUNK_CHARS must not be negative")
     if not 0 < summarize_sample_ratio <= 1:
         raise ValueError("DOC_AGENT_SUMMARIZE_SAMPLE_RATIO must be greater than 0 and at most 1")
-    skip_references = (
-        env.get("DOC_AGENT_SUMMARIZE_SKIP_REFERENCES", str(defaults.summarize_skip_references))
-        .strip()
-        .lower()
+    skip_references = _parse_boolean(
+        "DOC_AGENT_SUMMARIZE_SKIP_REFERENCES",
+        env.get("DOC_AGENT_SUMMARIZE_SKIP_REFERENCES", str(defaults.summarize_skip_references)),
     )
-    if skip_references not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
-        raise ValueError("DOC_AGENT_SUMMARIZE_SKIP_REFERENCES must be a boolean")
     return Settings(
         log_level=env.get("DOC_AGENT_LOG_LEVEL", defaults.log_level),
         llm_provider=env.get("DOC_AGENT_LLM_PROVIDER", defaults.llm_provider),
@@ -105,7 +109,7 @@ def load_settings() -> Settings:
         max_upload_mb=int(env.get("DOC_AGENT_MAX_UPLOAD_MB", defaults.max_upload_mb)),
         max_table_rows=int(env.get("DOC_AGENT_MAX_TABLE_ROWS", defaults.max_table_rows)),
         max_table_cells=int(env.get("DOC_AGENT_MAX_TABLE_CELLS", defaults.max_table_cells)),
-        include_hidden_sheets=include_hidden_sheets in {"true", "1", "yes", "on"},
+        include_hidden_sheets=include_hidden_sheets,
         checkpoint_db=env.get("DOC_AGENT_CHECKPOINT_DB", defaults.checkpoint_db),
         chunk_size=int(env.get("DOC_AGENT_CHUNK_SIZE", defaults.chunk_size)),
         chunk_overlap=int(env.get("DOC_AGENT_CHUNK_OVERLAP", defaults.chunk_overlap)),
@@ -122,7 +126,7 @@ def load_settings() -> Settings:
         summarize_chunk_size=summarize_chunk_size,
         min_chunk_chars=min_chunk_chars,
         summarize_sample_ratio=summarize_sample_ratio,
-        summarize_skip_references=skip_references in {"true", "1", "yes", "on"},
+        summarize_skip_references=skip_references,
         rewrite_history_turns=int(
             env.get("DOC_AGENT_REWRITE_HISTORY_TURNS", defaults.rewrite_history_turns)
         ),

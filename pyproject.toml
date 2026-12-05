@@ -10,6 +10,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "langgraph>=0.2",
+    "langchain-core>=1.4.7",
     "langgraph-checkpoint-sqlite>=2",
     "python-dotenv>=1.0",
     "google-genai>=1.0",
@@ -21,6 +22,7 @@ dependencies = [
     "openpyxl>=3.1",
     "langsmith>=0.5",
     "fastapi>=0.115",
+    "pydantic>=2.9.0",
     "uvicorn>=0.30",
     "python-multipart>=0.0.9",
 ]
