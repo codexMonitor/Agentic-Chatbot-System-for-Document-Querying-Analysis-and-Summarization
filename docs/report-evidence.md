@@ -74,11 +74,14 @@ cost, latency, or citation values: label them unavailable when the provider or s
 | `architecture.png` | Render the first Mermaid diagram in [architecture.md](architecture.md); capture the interface, graph, and service layers. |
 | `ingestion-pipeline.png` | Render the ingestion Mermaid diagram in [architecture.md](architecture.md); capture extraction, chunking, and storage paths. |
 | `agent-graph.png` | Render [graph.mmd](graph.mmd), exported offline by `python scripts\export_graph.py`; show all four routes. |
-| `evaluation-chart.png` | Plot baseline vs final from [results.md](results.md) or its saved JSON inputs. Label metric scales, run settings, and unavailable values; do not plot `n/a` as zero. |
-| `latency-chart.png` | Plot the available per-node baseline/final **means** from [results.md](results.md); label units and missing medians accurately. |
-| `cost-study.png` | Plot calls, tokens, estimated cost and available quality ratings from [experiments.md](experiments.md); distinguish LLM estimates and unrated results. |
+| `fig-eval-baseline-vs-final.png` | Run `python scripts\make_figures.py` offline after installing the `figures` extra; compare rates from the saved baseline and final JSON, with unavailable rates marked `n/a`. |
+| `fig-latency-per-node.png` | The same command plots recorded per-node **means** in milliseconds, not medians. |
+| `fig-cost-study.png` | The same command plots actual calls and estimated LLM-only costs; consult [experiments.md](experiments.md) for tokens, quality ratings and experiment context. |
 | `language-pinning.png` | Show the recorded language-drift comparison in [experiments.md](experiments.md), or compare the saved before/after answers listed below; identify the language in each. |
 | `sprint-timeline.png` | If the supervisor requests it, build a timeline from the dated [sprint notes](sprints/) and label missing dates or unrecorded ceremonies instead of inventing a burndown. |
+
+The exact figure inputs and regeneration command are recorded in
+[figures-sources.md](figures/figures-sources.md). Review placement and captions manually.
 
 ## Studio and UI
 

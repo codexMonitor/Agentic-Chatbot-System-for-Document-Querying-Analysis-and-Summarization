@@ -137,6 +137,10 @@ The first command overwrites the saved final results; the second regenerates
 for the full reproduction settings and metric caveats. Optional `--judge` evaluation requires
 `pip install -e ".[eval]"` and additional real Gemini calls.
 
+For offline report charts, install `pip install -e ".[figures]"` and run
+`python scripts\make_figures.py`. The figures and their input provenance are written to
+`docs\figures`; missing baseline metrics remain unavailable.
+
 ## Cost and limits
 
 Real provider usage costs money or quota. Free-tier rate limits can cause long waits: transient
