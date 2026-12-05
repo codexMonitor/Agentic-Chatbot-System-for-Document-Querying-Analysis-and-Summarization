@@ -161,6 +161,31 @@ def test_hidden_sheet_setting_rejects_invalid_boolean(monkeypatch):
 
 
 @pytest.mark.parametrize(
+    ("name", "attribute"),
+    [
+        ("DOC_AGENT_INCLUDE_HIDDEN_SHEETS", "include_hidden_sheets"),
+        ("DOC_AGENT_SUMMARIZE_SKIP_REFERENCES", "summarize_skip_references"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (" TRUE ", True),
+        ("1", True),
+        ("yes", True),
+        ("on", True),
+        (" FALSE ", False),
+        ("0", False),
+        ("no", False),
+        ("off", False),
+    ],
+)
+def test_boolean_settings_accept_supported_values(monkeypatch, name, attribute, value, expected):
+    monkeypatch.setenv(name, value)
+    assert getattr(load_settings(), attribute) is expected
+
+
+@pytest.mark.parametrize(
     ("name", "value", "message"),
     [
         ("DOC_AGENT_SUMMARIZE_CHUNK_SIZE", "0", "must be positive"),
