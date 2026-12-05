@@ -21,5 +21,6 @@
 | [0016](0016-summary-resilience.md) | Preserve partial summaries during provider failures | Accepted | Retry failed summary parts and preserve completed work. |
 | [0017](0017-summary-defaults.md) | Use the lowest-cost rated summary settings by default | Accepted | Use group size 16 and skip reference back matter by default. |
 | [0018](0018-local-fresh-clone-check.md) | Use a local source for the T5.6 fresh-clone check | Accepted for T5.6 | Verify the committed branch in a temporary local clone rather than cloning GitHub. |
+| [0019](0019-offline-report-figures.md) | Generate report charts offline | Accepted for T5.10 | Generate charts from saved results; report placement and captions remain human work. |
 
 Open decisions are listed in [proposed.md](proposed.md).
