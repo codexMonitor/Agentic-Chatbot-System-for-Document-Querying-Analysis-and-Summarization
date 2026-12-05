@@ -44,3 +44,7 @@ and the node returns the friendly "language model is unavailable" reply.
   hierarchical merging (arXiv 2502.00977) is a possible later improvement, to be judged with the
   evaluation harness in Phase 3.
 - Summaries still have no per-chunk citations (`sources` stays empty).
+
+## Update
+
+The default group size changed from 8 to 16; see [ADR-0017](0017-summary-defaults.md).

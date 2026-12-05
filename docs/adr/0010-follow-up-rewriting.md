@@ -41,3 +41,7 @@ call, and retrieval would still search with the ambiguous text), or keyword-only
   logs whether the rewrite changed it.
 - Only the last few messages are considered, so a reference to something said much earlier is not
   resolved.
+
+## Update
+
+The graph now also has a chat route; see [the graph](../graph.mmd) and the [README](../../README.md).
