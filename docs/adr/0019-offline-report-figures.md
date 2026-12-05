@@ -10,6 +10,7 @@ The Product Owner authorized T5.10 as a narrow exception, independently of unfin
 ## Decision
 
 Generate three charts offline from existing result JSON files, with their sources recorded.
+For baseline key-fact bars only, use the baseline re-scored with key facts and mark those bars.
 The human will update the procedure and remains responsible for report placement and captions.
 
 ## Consequences

@@ -4,6 +4,7 @@ import sys
 from collections.abc import Mapping
 from decimal import Decimal
 from pathlib import Path
+from statistics import median
 from typing import Any
 
 from make_results import BASELINE_PATH, FINAL_PATH, _at_path, _read_result
@@ -43,7 +44,11 @@ def _save(fig: Any, path: Path) -> None:
 
 
 def _metric_chart(
-    plt: Any, baseline: Mapping[str, Any], final: Mapping[str, Any], out: Path
+    plt: Any,
+    baseline: Mapping[str, Any],
+    rescored: Mapping[str, Any],
+    final: Mapping[str, Any],
+    out: Path,
 ) -> None:
     fig, ax = plt.subplots(figsize=(6.4, 4.2), layout="constrained")
     for offset, label, result, color in (
@@ -52,7 +57,12 @@ def _metric_chart(
     ):
         first = True
         for index, (key, _) in enumerate(METRICS):
-            value = _number(_at_path(result, "metrics", key), f"{label} {key}")
+            is_rescored = label == "Baseline" and key in (
+                "key_fact_answer_rate",
+                "key_fact_context_rate",
+            )
+            source = rescored if is_rescored else result
+            value = _number(_at_path(source, "metrics", key), f"{label} {key}")
             if value is not None and value > 1:
                 raise ValueError(f"{label} {key}: rate exceeds 1")
             position = index + offset
@@ -60,7 +70,13 @@ def _metric_chart(
                 ax.text(position, 0.02, "n/a", ha="center", va="bottom", fontsize=9, rotation=90)
             else:
                 bars = ax.bar(
-                    position, value, width=0.36, color=color, label=label if first else None
+                    position,
+                    value,
+                    width=0.36,
+                    color=color,
+                    label=label if first else None,
+                    hatch="//" if is_rescored else None,
+                    edgecolor="black" if is_rescored else None,
                 )
                 first = False
                 ax.bar_label(bars, labels=[f"{value:.3f}"], padding=2, fontsize=9)
@@ -71,6 +87,7 @@ def _metric_chart(
     fig.suptitle("Evaluation: baseline vs final")
     if ax.get_legend_handles_labels()[0]:
         ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.0), ncols=2, frameon=False)
+    ax.set_xlabel("Hatched: baseline re-scored with key facts", fontsize=8, labelpad=8)
     _save(fig, out)
     plt.close(fig)
 
@@ -87,6 +104,33 @@ def _node_values(result: Mapping[str, Any], label: str) -> dict[str, float]:
         if number is not None:
             nodes[name] = number
     return nodes
+
+
+def _latency_note(result: Mapping[str, Any]) -> str:
+    note = "Mean over a single run on the Gemini free tier"
+    rows = result.get("results", [])
+    if not isinstance(rows, list):
+        raise ValueError("Final results must be an array")
+    timings = []
+    for row in rows:
+        if not isinstance(row, Mapping):
+            raise ValueError("Final result must be an object")
+        value = _number(row.get("latency_ms"), "Final question latency")
+        if value is not None:
+            timings.append((row.get("id"), value))
+    if timings:
+        midpoint = median(value for _, value in timings)
+        outliers = [(question_id, value) for question_id, value in timings if value > 5 * midpoint]
+        if outliers:
+            descriptions = []
+            for question_id, value in outliers:
+                if not isinstance(question_id, str) or not question_id:
+                    raise ValueError("Final outlier must have a question ID")
+                label = question_id if question_id.startswith("Q") else f"Q{question_id}"
+                descriptions.append(f"{label}, {value / 1000:.0f} s")
+            count = "one outlier" if len(outliers) == 1 else f"{len(outliers)} outliers"
+            note += f"; includes {count} ({'; '.join(descriptions)})"
+    return note
 
 
 def _latency_chart(
@@ -133,6 +177,7 @@ def _latency_chart(
     ax.set_xticks(range(len(nodes)), nodes)
     ax.set_ylabel("Mean latency (ms)")
     ax.set_title("Average latency per node")
+    ax.text(0.5, -0.14, _latency_note(final), transform=ax.transAxes, ha="center", fontsize=8)
     _save(fig, out)
     plt.close(fig)
 
@@ -207,7 +252,7 @@ def _quote(path: Path) -> str:
     return "'" + str(path).replace("'", "''") + "'"
 
 
-def _sources(out: Path, baseline: Path, final: Path, costs: list[Path]) -> None:
+def _sources(out: Path, baseline: Path, rescored: Path, final: Path, costs: list[Path]) -> None:
     command = (
         "python scripts\\make_figures.py "
         f"--out {_quote(out)} --baseline {_quote(baseline)} --final {_quote(final)}"
@@ -216,7 +261,8 @@ def _sources(out: Path, baseline: Path, final: Path, costs: list[Path]) -> None:
     text = (
         "# Figure sources\n\n"
         "Run from the repository root in PowerShell; no API calls are made.\n\n"
-        f"- `fig-eval-baseline-vs-final.png`: `{baseline}`, `{final}`. "
+        f"- `fig-eval-baseline-vs-final.png`: `{baseline}`, `{final}`; "
+        f"baseline key-fact rates only: `{rescored}` (re-scored with key facts). "
         "Missing rates are marked n/a.\n"
         f"- `fig-latency-per-node.png`: `{baseline}`, `{final}`. "
         "Values are recorded per-node means, not medians.\n"
@@ -248,15 +294,21 @@ def main(argv: list[str] | None = None) -> int:
     plt.rcdefaults()
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 11})
     baseline = _read_result(args.baseline)
+    rescored_path = args.baseline.with_name(f"{args.baseline.stem}.rescored{args.baseline.suffix}")
+    if rescored_path.is_file():
+        rescored = _read_result(rescored_path)
+    else:
+        print(f"Rescored baseline unavailable: {rescored_path}; key-fact rates marked n/a.")
+        rescored = {}
     final = _read_result(args.final)
     args.out.mkdir(parents=True, exist_ok=True)
     print(f"Evaluation inputs: {args.baseline}, {args.final}")
-    _metric_chart(plt, baseline, final, args.out / "fig-eval-baseline-vs-final.png")
+    _metric_chart(plt, baseline, rescored, final, args.out / "fig-eval-baseline-vs-final.png")
     print("Per-node mean latency:")
     _latency_chart(plt, baseline, final, args.out / "fig-latency-per-node.png")
     print("Cost study:")
     costs = _cost_chart(plt, args.out / "fig-cost-study.png")
-    _sources(args.out, args.baseline, args.final, costs)
+    _sources(args.out, args.baseline, rescored_path, args.final, costs)
     print(f"Figures and sources written to {args.out}")
     return 0
 
