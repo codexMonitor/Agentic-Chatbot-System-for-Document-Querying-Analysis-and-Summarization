@@ -15,3 +15,6 @@ eval/docs/
 !.env.example
 docs/SYSTEM_GUIDE.md
 .mypy_cache/
+docs/figures/thesis/
+scripts/make_diagrams.py
+tests/test_make_diagrams.py

@@ -193,6 +193,35 @@ def test_failed_merge_falls_back_to_ordered_inputs():
     assert llm.failures == 2
 
 
+def test_parallel_map_retries_early_empty_wait(monkeypatch):
+    from concurrent.futures import wait
+
+    from doc_agent.nodes.summarize import _parallel_map
+
+    release = threading.Event()
+    calls = 0
+
+    def early_wait(futures, timeout, return_when):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            release.set()
+            return set(), set(futures)
+        return wait(futures, timeout=timeout, return_when=return_when)
+
+    def work(_):
+        if not release.wait(1):
+            raise AssertionError("worker was not released")
+        return "done"
+
+    monkeypatch.setattr("doc_agent.nodes.summarize.wait", early_wait)
+    try:
+        with request_deadline(1, 1):
+            assert _parallel_map(work, [0], 1) == ["done"]
+    finally:
+        release.set()
+
+
 def test_merge_recovers_on_extra_attempt():
     class FlakyMerge(CountingLLM):
         failures = 0
@@ -264,10 +293,12 @@ def test_deadline_during_pause_skips_retry_and_returns_partial(monkeypatch):
 
 def test_deadline_during_merge_keeps_all_completed_parts():
     release = threading.Event()
+    merge_started = threading.Event()
 
     class SlowMerge(CountingLLM):
         def invoke(self, prompt):
             if "### TASK: summarize_reduce" in prompt:
+                merge_started.set()
                 release.wait(5)
             return super().invoke(prompt)
 
@@ -275,6 +306,7 @@ def test_deadline_during_merge_keeps_all_completed_parts():
         with request_deadline(chat_timeout_s=1, summarize_timeout_s=0.2):
             set_request_intent("summarize")
             result = summarize(SlowMerge(), 3, workers=2, retry_pause_s=0)
+        assert merge_started.is_set()
         assert result["answer"].startswith("Schunk-000\n\nSchunk-001\n\nSchunk-002")
         assert "could not be fully combined" in result["answer"]
         assert result["failed_chunks"] == 0
