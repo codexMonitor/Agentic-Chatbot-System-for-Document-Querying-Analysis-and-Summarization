@@ -42,6 +42,9 @@ def _parallel_map(func: Callable[[T], R], items: list[T], workers: int) -> list[
                 pending, timeout=request_remaining_s(), return_when=FIRST_COMPLETED
             )
             if not done:
+                remaining = request_remaining_s()
+                if remaining is None or remaining > 0:
+                    continue
                 break
             for future in done:
                 try:
