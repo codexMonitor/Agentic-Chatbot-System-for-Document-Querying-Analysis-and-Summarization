@@ -17,6 +17,9 @@ from doc_agent.services.errors import (
 )
 from doc_agent.services.usage import record_llm_usage
 
+# Output cap per Anthropic call; model thinking counts towards it. Gemini calls set no cap.
+ANTHROPIC_MAX_TOKENS = 1024
+
 _TASK_RE = re.compile(r"### TASK: (\w+)")
 _SUMMARIZE_HINTS = ("summar", "tl;dr", "overview")
 _ANALYSIS_HINTS = ("analy", "compare", "extract", "key points", "pros and cons")
@@ -241,7 +244,7 @@ class AnthropicLLM:
             try:
                 return self._client.messages.create(
                     model=self._model,
-                    max_tokens=1024,
+                    max_tokens=ANTHROPIC_MAX_TOKENS,
                     messages=[{"role": "user", "content": prompt}],
                     timeout=max(0.001, timeout),
                 )

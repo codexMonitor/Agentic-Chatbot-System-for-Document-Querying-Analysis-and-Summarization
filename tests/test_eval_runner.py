@@ -89,6 +89,7 @@ def test_runner_writes_offline_metrics_and_null_judge_scores(tmp_path, monkeypat
         "skipped_chunks": 0,
         "llm_calls_expected": 4,
         "llm_calls_actual": 4,
+        "unavailable_answers": 0,
     }
     assert output["usage"]["llm_calls"] == 4
     assert output["usage"]["per_node"]["router"]["llm_calls"] == 2
@@ -98,7 +99,12 @@ def test_runner_writes_offline_metrics_and_null_judge_scores(tmp_path, monkeypat
     assert output["usage"]["estimated_cost_usd"] is None
     assert output["results"][0]["usage"]["llm_calls"] == 2
     assert output["results"][0]["usage"]["per_node"]["qa"]["llm_calls"] == 1
-    assert output["settings"] == {
+    settings = output["settings"]
+    for key in ("commit", "uncommitted_changes"):
+        settings.pop(key)
+    assert len(settings.pop("dataset_sha256")) == 64
+    assert list(settings.pop("docs_sha256")) == ["notes.txt"]
+    assert settings == {
         "chunk_size": 80,
         "summarize_chunk_size": 80,
         "chunk_overlap": 10,
@@ -111,7 +117,12 @@ def test_runner_writes_offline_metrics_and_null_judge_scores(tmp_path, monkeypat
         "k": 2,
         "provider": "fake",
         "model": "",
+        "max_output_tokens": None,
+        "embedding_provider": "fake",
+        "embedding_model": "",
         "vector_store": "memory",
+        "other_indexed_documents": 0,
+        "dataset": dataset.as_posix(),
         "docs": str(docs),
     }
     assert output["metrics"]["intent_accuracy"] == 1
