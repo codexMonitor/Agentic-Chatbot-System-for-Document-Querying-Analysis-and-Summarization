@@ -19,6 +19,7 @@ from doc_agent.app_service import (
     DEMO_NOT_READY,
     DEMO_READ_ONLY,
     DEMO_SEED_PROTECTED,
+    DEMO_UPLOAD_FIRST,
     DEMO_UPLOADS_NEED_PASSWORD,
     DocAgentApp,
 )
@@ -198,6 +199,35 @@ def test_preloaded_document_cannot_be_deleted(demo):
         with pytest.raises(DemoModeError, match="cannot be replaced or deleted"):
             env.app.delete_document(name, unlocked_session="s1")
     assert env.store.sources() == ["paper.txt"]
+
+
+@pytest.mark.parametrize(
+    ("value", "protected"),
+    [
+        (None, ("2611.13436v1.pdf",)),
+        ("", ()),
+        (" ; ", ()),
+        ("a.pdf; Báo cáo, 2026.pdf", ("a.pdf", "Báo cáo, 2026.pdf")),
+    ],
+)
+def test_protected_documents_absent_empty_and_listed(clean_env, value, protected):
+    if value is not None:
+        clean_env.setenv("DOC_AGENT_DEMO_SEED_DOCUMENTS", value)
+    settings = load_settings()
+    assert settings.demo_seed_documents == protected
+    assert settings.is_seed_document("2611.13436v1.pdf") == (value is None)
+
+
+def test_any_document_can_be_replaced_and_deleted_when_none_is_protected(demo):
+    env = demo(**{**UPLOADS, "demo_seed_documents": ()}, demo_max_uploaded_documents=1)
+    with pytest.raises(UsageLimitError, match="limit of 1 uploaded documents"):
+        upload(env.app, "other.txt")
+    upload(env.app, "paper.txt")
+    assert [chunk.text for chunk in env.store.all_chunks()] == ["Kanban limits work in progress."]
+    assert env.app.delete_document("paper.txt", unlocked_session="s1") == 1
+    with pytest.raises(DemoModeError) as error:
+        ask(env.app)
+    assert str(error.value) == DEMO_UPLOAD_FIRST
 
 
 def test_upload_size_and_type_limits(demo):
@@ -682,6 +712,27 @@ def test_ui_uploads_and_deletes_after_the_password(demo_env):
     app.close()
 
 
+def test_ui_asks_for_an_upload_when_the_last_document_is_deleted(demo_env):
+    demo_env.setenv("DOC_AGENT_DEMO_ALLOW_UPLOADS", "true")
+    demo_env.setenv("DOC_AGENT_APP_PASSWORD", "a-password")
+    demo_env.setenv("DOC_AGENT_DEMO_SEED_DOCUMENTS", "")
+    app = app_service.shared_app(load_settings())
+    app._services.store.add("2611.13436v1.pdf", ["Scrum organizes work into sprints."])
+    at = app_test().run()
+    assert not at.info  # nothing about documents before the password
+    at.text_input[0].set_value("a-password")
+    at.button[0].click().run()
+    assert not at.chat_input[0].disabled and not at.info
+
+    next(b for b in at.button if b.label == "Delete").click().run()
+    assert not at.exception
+    assert app._services.store.sources() == []
+    assert [item.value for item in at.info] == [DEMO_UPLOAD_FIRST]
+    assert at.chat_input[0].disabled
+    assert at.get("file_uploader")
+    app.close()
+
+
 # --- host files ---
 
 
@@ -802,6 +853,10 @@ def test_seed_warns_about_documents_missing_from_the_protected_list(seed, clean_
     assert seed.main([str(seed.document)]) == 0
     assert "WARNING" not in capsys.readouterr().out
     assert seed.module.DEFAULT_FILE.name in Settings().demo_seed_documents
+    # An empty list is a choice to protect nothing.
+    clean_env.setenv("DOC_AGENT_DEMO_SEED_DOCUMENTS", "")
+    assert seed.main([str(seed.document)]) == 0
+    assert "WARNING" not in capsys.readouterr().out
 
 
 def test_seed_reports_missing_and_clashing_files(seed, capsys, tmp_path):

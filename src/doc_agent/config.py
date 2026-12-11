@@ -65,7 +65,8 @@ class Settings:
     demo_max_uploaded_documents: int = 5
     # Time allowed for one demo upload, instead of the shorter limit for questions.
     demo_upload_timeout_seconds: float = 240.0
-    # The documents loaded by scripts/seed_demo.py. Visitors can never replace or delete these.
+    # Pre-loaded documents, which visitors can never replace or delete. Setting the variable to an
+    # empty value protects nothing; leaving it out keeps this default.
     demo_seed_documents: tuple[str, ...] = ("2611.13436v1.pdf",)
     # The notice shown to every demo visitor.
     demo_banner_text: str = (
@@ -118,9 +119,12 @@ def _parse_limit(name: str, default: int, minimum: int) -> int:
 
 
 def _parse_names(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
+    """Read a list of names; an absent variable means the default, an empty one means no names."""
+    value = os.environ.get(name)
+    if value is None:
+        return default
     # Semicolons, because file names often contain commas.
-    names = tuple(part.strip() for part in os.environ.get(name, "").split(";") if part.strip())
-    return names or default
+    return tuple(part.strip() for part in value.split(";") if part.strip())
 
 
 def load_settings() -> Settings:

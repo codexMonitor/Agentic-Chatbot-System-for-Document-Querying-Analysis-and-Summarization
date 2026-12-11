@@ -93,7 +93,7 @@ The complete settings and placeholder values are in [.env.example](.env.example)
 | `DOC_AGENT_DEMO_ALLOW_UPLOADS` | Lets demo visitors who enter the password upload documents; off by default, and ignored without `DOC_AGENT_APP_PASSWORD`. |
 | `DOC_AGENT_DEMO_MAX_UPLOAD_MB`, `DOC_AGENT_DEMO_MAX_UPLOADED_DOCUMENTS` | Demo upload limits: 5 MB per file and 5 uploaded documents. |
 | `DOC_AGENT_DEMO_UPLOAD_TIMEOUT_SECONDS` | Time allowed for one demo upload, including waits for rate limits: 240 seconds. |
-| `DOC_AGENT_DEMO_SEED_DOCUMENTS` | Pre-loaded demo documents that visitors cannot replace or delete, separated by semicolons; default `2611.13436v1.pdf`. |
+| `DOC_AGENT_DEMO_SEED_DOCUMENTS` | Pre-loaded demo documents that visitors cannot replace or delete, separated by semicolons. Absent: `2611.13436v1.pdf` is protected. Empty: nothing is protected. |
 | `DOC_AGENT_DEMO_BANNER_TEXT` | Rewords the one-line notice shown to demo visitors; empty uses the default. |
 | `DOC_AGENT_APP_PASSWORD` | Optional UI password; empty leaves the UI open. |
 
@@ -192,7 +192,8 @@ documents".
 ### Optional: allow uploads
 
 Visitors who enter the password can then upload documents, and delete uploaded ones. Everyone with
-the password can read and delete every uploaded document. The pre-loaded documents stay protected.
+the password can read and delete every uploaded document. The pre-loaded paper stays protected unless
+you change that in step 2.
 
 1. Add these lines to the app's **Secrets**, keeping `DOC_AGENT_DEMO_MODE = "true"`:
 
@@ -201,9 +202,18 @@ the password can read and delete every uploaded document. The pre-loaded documen
    DOC_AGENT_DEMO_ALLOW_UPLOADS = "true"
    ```
 
-2. If you loaded anything other than the default paper, also add `DOC_AGENT_DEMO_SEED_DOCUMENTS`.
-   **Documents not listed there can be deleted.**
+2. Choose which documents visitors cannot replace or delete, with `DOC_AGENT_DEMO_SEED_DOCUMENTS`:
+
+   | In Secrets | Protected |
+   |---|---|
+   | No such line | `2611.13436v1.pdf` |
+   | `DOC_AGENT_DEMO_SEED_DOCUMENTS = ""` | Nothing: every document can be replaced and deleted. |
+   | `DOC_AGENT_DEMO_SEED_DOCUMENTS = "a.pdf;b.pdf"` | Only the documents listed. |
+
+   Documents that are not protected count towards the limit of 5 uploaded documents.
 3. Save and reboot the app from its menu on share.streamlit.io.
+
+While the store holds no documents, the page asks visitors to upload one.
 
 Each upload counts as one question towards the usage limits. A summary covers all documents, so
 uploads make each summary use more LLM calls; consider lowering `DOC_AGENT_MAX_SUMMARIES_PER_DAY`.

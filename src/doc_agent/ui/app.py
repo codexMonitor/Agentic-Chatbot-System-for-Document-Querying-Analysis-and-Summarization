@@ -14,6 +14,7 @@ import httpx
 from doc_agent.app_service import (
     DEMO_NOT_READY,
     DEMO_READ_ONLY,
+    DEMO_UPLOAD_FIRST,
     DEMO_UPLOADS_NEED_PASSWORD,
     DocAgentApp,
     ProviderRequestError,
@@ -562,7 +563,7 @@ def main(client: Client | None = None) -> None:
         _show_message(st, message)
 
     if not demo_ready:
-        st.info(DEMO_NOT_READY)
+        st.info(DEMO_UPLOAD_FIRST if settings.demo_uploads_enabled else DEMO_NOT_READY)
     prompt = st.chat_input(
         "Ask a question about the sample documents"
         if demo

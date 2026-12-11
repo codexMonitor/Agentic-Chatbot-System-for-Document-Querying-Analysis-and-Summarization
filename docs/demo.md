@@ -19,8 +19,10 @@ For the hosted demo ([setup](../README.md#hosting)). Uploads are off unless you
 - [ ] The question box says "Ask a question about the **sample** documents". **If it says "your
   documents", demo mode is off: take the app down.**
 - [ ] The sidebar lists only the sample documents, with no upload or delete controls.
-- [ ] If uploads are allowed: the password is asked first; the sample documents have no delete
-  button; a small file can be uploaded, asked about and deleted.
+- [ ] If uploads are allowed: the password is asked first; protected documents have no delete
+  button; a small PDF can be uploaded, asked about and deleted.
+- [ ] If `DOC_AGENT_DEMO_SEED_DOCUMENTS` is set to `""`: every document has a delete button,
+  including the sample paper. Deleting the last one shows a prompt to upload a document.
 - [ ] The model selector offers Gemini only.
 - [ ] A question gets an answer with sources.
 - [ ] Open the app in a private window. It shows no conversations from the first window.

@@ -51,6 +51,9 @@ DEMO_UPLOADS_NEED_PASSWORD = (
 )
 DEMO_SEED_PROTECTED = "The sample documents cannot be replaced or deleted."
 DEMO_NOT_READY = "The demo is not ready yet: its sample documents have not been loaded."
+DEMO_UPLOAD_FIRST = (
+    "There are no documents yet. Upload one in the sidebar to start asking questions."
+)
 DEMO_SESSION_ONLY = (
     "The public demo shows each visitor only their own conversations. "
     "Please start a new conversation."
@@ -286,7 +289,9 @@ class DocAgentApp:
                 f"Please keep questions under {self._settings.max_question_chars} characters."
             )
         if not self.list_documents():
-            raise DemoModeError(DEMO_NOT_READY)
+            raise DemoModeError(
+                DEMO_UPLOAD_FIRST if self._settings.demo_uploads_enabled else DEMO_NOT_READY
+            )
         with self._limiter.request(session_id):
             self._claim_thread(thread_id, session_id)
             return self._run_turn(thread_id, message, selected)

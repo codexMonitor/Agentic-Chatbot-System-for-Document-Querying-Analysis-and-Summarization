@@ -80,3 +80,20 @@ visitors not to enter private information and says that questions go to the Gemi
 are allowed, it adds that uploaded documents are visible to everyone. `DOC_AGENT_DEMO_BANNER_TEXT`
 can reword it. The page no longer says that Google may use free-tier content to improve its products,
 that usage is limited, or that answers may be wrong.
+
+## Amendment, 2026-12-11: failed uploads and unprotected documents
+
+Uploads of PDF, DOCX and XLSX files failed on the host because `requirements.txt` still assumed a
+read-only demo and left out the document readers. They are now installed, and a test compares the
+file with the packages that the code imports.
+
+- **Uploads have their own time limit**, `DOC_AGENT_DEMO_UPLOAD_TIMEOUT_SECONDS` (240 seconds),
+  because embedding a document under a provider's rate limit can take longer than a question.
+- **A failed upload leaves nothing behind.** A new document is removed from the store. When a
+  document was being replaced, its earlier copy stays. The visitor sees a specific reason, and the
+  host's log gets one line without file content, keys or addresses.
+- **The owner can protect nothing.** `DOC_AGENT_DEMO_SEED_DOCUMENTS` set to an empty value now means
+  that every document can be replaced and deleted; leaving it out keeps the default protection.
+  Before, an empty value also meant the default. The Product Owner wants to manage all documents,
+  including the sample paper, from the app. The risk is that anyone with the password can empty the
+  demo.

@@ -76,7 +76,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{path.name}: {count} chunks")
         print(f"Loaded {total} chunks from {len(files)} file(s) into '{settings.vector_store}'.")
         unlisted = [path.name for path in files if not settings.is_seed_document(path.name)]
-        if unlisted:
+        # An empty list means that the owner chose to protect nothing.
+        if unlisted and settings.demo_seed_documents:
             names = ";".join([*settings.demo_seed_documents, *unlisted])
             print(
                 "WARNING: these documents are not protected if the demo allows uploads: "
