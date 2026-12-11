@@ -21,6 +21,10 @@ and nothing else.
   recorded conditions differ, or were never recorded, unless `--allow-mismatch` is given; the
   differences are then printed and written into the report.
 - Compare estimated cost for the chat LLM only. A missing price or token count stays `n/a`.
+- Record thinking tokens separately (`thinking_tokens`, `thinking_tokens_reported_calls`) without
+  changing the existing token or cost fields. `llm_estimated_cost_with_thinking_usd` adds Gemini's
+  reported thinking tokens at the output price; for Claude it equals `llm_estimated_cost_usd`. It
+  is null for Gemini when no call reported a count, and a lower bound when only some did.
 - Compare summarization separately, on the single cost-study question with the ADR-0017 defaults.
 - Do not use `--judge`: it uses the Gemini chat model, which would judge its own answers.
 
@@ -34,6 +38,7 @@ and nothing else.
   - Claude output is capped at 8192 tokens per call (raised from 1024, which would have cut off
     long analysis answers); Gemini calls set no cap.
   - Claude Haiku 5.5 thinks by default and its thinking counts towards that cap and as output
-    tokens. Gemini thinking tokens, if any, are not included in the recorded output tokens.
+    tokens. Gemini thinking tokens, if any, are not included in the recorded output tokens, so raw
+    output tokens are not directly comparable.
   - The providers count tokens differently, and latency includes rate-limit waits.
 - Each model is run once, so small differences are not conclusive.

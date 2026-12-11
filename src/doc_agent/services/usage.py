@@ -31,6 +31,7 @@ class _LLMCall:
     responded: bool = False
     input_tokens: int | None = None
     output_tokens: int | None = None
+    thinking_tokens: int | None = None
 
 
 @dataclass
@@ -111,7 +112,12 @@ class UsageTracker:
                 tracker._embedding_calls.append(_EmbeddingCall(retry=True))
             _ACTIVE_EMBEDDING_CALL.set((tracker, index))
 
-    def record_llm_usage(self, input_tokens: int | None, output_tokens: int | None) -> None:
+    def record_llm_usage(
+        self,
+        input_tokens: int | None,
+        output_tokens: int | None,
+        thinking_tokens: int | None = None,
+    ) -> None:
         """Attach token counts to the active attempt and mark it as answered."""
         active = _ACTIVE_LLM_CALL.get()
         if active is not None and active[0] is self:
@@ -120,6 +126,7 @@ class UsageTracker:
                 call.responded = True
                 call.input_tokens = input_tokens
                 call.output_tokens = output_tokens
+                call.thinking_tokens = thinking_tokens
 
     def record_embedding_usage(self, input_tokens: int | None) -> None:
         """Attach response-reported token counts to the active embedding attempt."""
@@ -141,6 +148,7 @@ class UsageTracker:
             "retries": sum(call.retry for call in llm_calls),
             "input_tokens": _llm_total(llm_calls, "input_tokens"),
             "output_tokens": _llm_total(llm_calls, "output_tokens"),
+            **_thinking_totals(llm_calls),
             "usage_missing_calls": _missing_usage(llm_calls),
             "per_node": {
                 node: {
@@ -148,6 +156,7 @@ class UsageTracker:
                     "retries": sum(call.retry for call in calls),
                     "input_tokens": _llm_total(calls, "input_tokens"),
                     "output_tokens": _llm_total(calls, "output_tokens"),
+                    **_thinking_totals(calls),
                     "usage_missing_calls": _missing_usage(calls),
                 }
                 for node, calls in sorted(by_node.items())
@@ -160,6 +169,15 @@ class UsageTracker:
 
 def _missing_usage(calls: list[_LLMCall]) -> int:
     return sum(call.responded and call.input_tokens is None for call in calls)
+
+
+def _thinking_totals(calls: list[_LLMCall]) -> dict[str, int | None]:
+    """Sum the reported thinking tokens; null, not zero, when no call reported any."""
+    reported = [call.thinking_tokens for call in calls if call.thinking_tokens is not None]
+    return {
+        "thinking_tokens": sum(reported) if reported else None,
+        "thinking_tokens_reported_calls": len(reported),
+    }
 
 
 def _llm_total(calls: list[_LLMCall], field: str) -> int | None:
@@ -190,6 +208,17 @@ def aggregate_usage(usages: list[dict[str, Any]]) -> dict[str, Any]:
             return None
         return sum(row.get(key) or 0 for row in rows)
 
+    def thinking_sum(rows: list[dict[str, Any]]) -> dict[str, int | None]:
+        reported = [
+            row["thinking_tokens"] for row in rows if row.get("thinking_tokens") is not None
+        ]
+        return {
+            "thinking_tokens": sum(reported) if reported else None,
+            "thinking_tokens_reported_calls": sum(
+                row.get("thinking_tokens_reported_calls", 0) for row in rows
+            ),
+        }
+
     return {
         **{key: sum(usage.get(key, 0) for usage in usages) for key in SUMMARY_COUNTS},
         "llm_calls": sum(usage.get("llm_calls", 0) for usage in usages),
@@ -198,6 +227,7 @@ def aggregate_usage(usages: list[dict[str, Any]]) -> dict[str, Any]:
         "usage_missing_calls": sum(usage.get("usage_missing_calls", 0) for usage in usages),
         "input_tokens": token_sum("input_tokens", usages, "llm_calls"),
         "output_tokens": token_sum("output_tokens", usages, "llm_calls"),
+        **thinking_sum(usages),
         "per_node": {
             node: {
                 "llm_calls": sum(row.get("llm_calls", 0) for row in rows),
@@ -205,6 +235,7 @@ def aggregate_usage(usages: list[dict[str, Any]]) -> dict[str, Any]:
                 "usage_missing_calls": sum(row.get("usage_missing_calls", 0) for row in rows),
                 "input_tokens": token_sum("input_tokens", rows, "llm_calls"),
                 "output_tokens": token_sum("output_tokens", rows, "llm_calls"),
+                **thinking_sum(rows),
             }
             for node, rows in sorted(per_node.items())
         },
@@ -236,11 +267,13 @@ def record_retry_attempt() -> None:
         tracker.record_retry()
 
 
-def record_llm_usage(input_tokens: int | None, output_tokens: int | None) -> None:
+def record_llm_usage(
+    input_tokens: int | None, output_tokens: int | None, thinking_tokens: int | None = None
+) -> None:
     """Record provider-reported LLM usage when a tracked graph call is active."""
     tracker = _ACTIVE_TRACKER.get()
     if tracker is not None:
-        tracker.record_llm_usage(input_tokens, output_tokens)
+        tracker.record_llm_usage(input_tokens, output_tokens, thinking_tokens)
 
 
 def record_embedding_usage(input_tokens: int | None) -> None:

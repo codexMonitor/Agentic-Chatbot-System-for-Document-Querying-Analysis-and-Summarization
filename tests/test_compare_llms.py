@@ -10,6 +10,7 @@ from doc_agent.eval import runner
 from doc_agent.eval.runner import main as run_eval
 from doc_agent.nodes._utils import LLM_UNAVAILABLE
 from doc_agent.services.llm import LLM_PROVIDERS, FakeLLM
+from doc_agent.services.usage import record_llm_usage
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 COMMIT = "a" * 40
@@ -21,6 +22,15 @@ class OtherLLM(FakeLLM):
     def invoke(self, prompt):
         super().invoke(prompt)
         return "analysis" if "### TASK: route" in prompt else "No idea."
+
+
+class ThinkingLLM(FakeLLM):
+    """Reports thinking tokens for answers but not for routing."""
+
+    def invoke(self, prompt):
+        answer = super().invoke(prompt)
+        record_llm_usage(10, 5, None if "### TASK: route" in prompt else 40)
+        return answer
 
 
 @pytest.fixture
@@ -110,7 +120,7 @@ def test_pipeline_writes_combined_and_per_question_tables(inputs, compare, tmp_p
     assert "**03** (" not in report
     assert "Embeddings were kept fixed" in report
     assert "chat LLM only" in report
-    assert "not directly comparable" not in report
+    assert "these runs are not directly comparable" not in report
 
 
 def test_summary_runs_get_their_own_section(inputs, compare, tmp_path):
@@ -151,7 +161,7 @@ def test_mismatch_is_refused_unless_allowed(inputs, compare, tmp_path, capsys, k
     assert compare.main([str(a), str(b), "--out", str(out), "--allow-mismatch"]) == 0
     assert f"{key}:" in capsys.readouterr().err
     report = out.read_text(encoding="utf-8")
-    assert "not directly comparable" in report
+    assert "these runs are not directly comparable" in report
     assert f"- {key}:" in report
 
 
@@ -221,3 +231,50 @@ def test_anthropic_run_records_its_own_model_not_the_gemini_one():
     )
     assert runner._chat_model(settings) == "claude-haiku-5-5"
     assert "claude-haiku-5-5" in runner._default_out_path(settings).name
+
+
+COST_ROW = "| Estimated cost, chat LLM only, including thinking (USD) \\* |"
+
+
+def test_thinking_tokens_reach_the_results_and_the_report(inputs, compare, monkeypatch, tmp_path):
+    monkeypatch.setitem(LLM_PROVIDERS, "fakeb", lambda settings: ThinkingLLM())
+    a, b = inputs("a", "fakea"), inputs("b", "fakeb")
+    data = json.loads(b.read_text(encoding="utf-8"))
+    question = data["results"][0]["usage"]
+    for usage, tokens, calls in (
+        (data["usage"], 80, 2),
+        (data["usage"]["per_node"]["qa"], 40, 1),
+        (data["usage"]["per_node"]["router"], None, 0),
+        (question, 40, 1),
+        (question["per_node"]["qa"], 40, 1),
+    ):
+        assert usage["thinking_tokens"] == tokens
+        assert usage["thinking_tokens_reported_calls"] == calls
+    for usage in (data["usage"], question):
+        assert "llm_estimated_cost_with_thinking_usd" in usage
+    edit(a, lambda d: d["usage"].update(llm_estimated_cost_with_thinking_usd=0.0125))
+    out = tmp_path / "comparison.md"
+
+    assert compare.main([str(a), str(b), "--out", str(out)]) == 0
+
+    report = out.read_text(encoding="utf-8")
+    assert (
+        "| Thinking tokens \\* | n/a (0 of 4 calls reported) | 80 (2 of 4 calls reported) |"
+        in report
+    )
+    assert f"{COST_ROW} 0.012500 | n/a |" in report
+    assert "| Output tokens \\* |" in report
+    assert "\n\\* Gemini's thinking tokens are on top of its output tokens" in report
+    assert "raw output tokens are not directly comparable" in report
+
+
+def test_old_results_files_still_load(compare, tmp_path):
+    saved = SCRIPTS.parent / "eval" / "results"
+    out = tmp_path / "comparison.md"
+    files = [str(saved / name) for name in ("baseline.json", "final.json")]
+
+    assert compare.main([*files, "--out", str(out), "--allow-mismatch"]) == 0
+
+    report = out.read_text(encoding="utf-8")
+    assert "| Thinking tokens \\* | n/a (not recorded) | n/a (not recorded) |" in report
+    assert f"{COST_ROW} n/a | n/a |" in report

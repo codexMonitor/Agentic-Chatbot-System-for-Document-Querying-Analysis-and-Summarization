@@ -83,6 +83,9 @@ def attach_costs(
             embedding_cost = usage["embedding_input_tokens"] * float(input_rate) / 1_000_000
     result["embedding_estimated_cost_usd"] = embedding_cost
     result["llm_estimated_cost_usd"] = llm_cost
+    result["llm_estimated_cost_with_thinking_usd"] = _cost_with_thinking(
+        provider, llm_cost, usage.get("thinking_tokens"), rates
+    )
     result["estimated_cost_usd"] = (
         llm_cost + embedding_cost if llm_cost is not None and embedding_cost is not None else None
     )
@@ -97,6 +100,20 @@ def _cost(usage: dict[str, Any], rates: tuple[float, float] | None) -> float | N
     if input_tokens is None or output_tokens is None:
         return None
     return (input_tokens * rates[0] + output_tokens * rates[1]) / 1_000_000
+
+
+def _cost_with_thinking(
+    provider: str,
+    llm_cost: float | None,
+    thinking_tokens: int | None,
+    rates: tuple[float, float] | None,
+) -> float | None:
+    """LLM cost including thinking; null when the provider's thinking tokens are unknown."""
+    if provider == "anthropic":
+        return llm_cost  # Anthropic's output_tokens already include thinking.
+    if provider != "gemini" or llm_cost is None or thinking_tokens is None or rates is None:
+        return None
+    return llm_cost + thinking_tokens * rates[1] / 1_000_000
 
 
 def _valid_rate(value: Any) -> bool:

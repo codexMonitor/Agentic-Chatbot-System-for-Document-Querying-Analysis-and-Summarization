@@ -168,7 +168,9 @@ documents, chunk size, `k`, embedding model or commit differ, unless `--allow-mi
 - `--ids 02,14` runs only those questions. Summaries still need `--include-summarize`.
 - `--summary <file> <file>` adds a section comparing summarization runs.
 
-Costs in the report are estimates for the chat LLM only. See
+Costs in the report are estimates for the chat LLM only. Claude's output tokens include its
+thinking; Gemini's thinking tokens are counted separately, so the report shows a second cost that
+adds them where Gemini reports them. See
 [ADR-0020](docs/adr/0020-llm-comparison-method.md) for the method and its limits.
 
 ## Cost and limits

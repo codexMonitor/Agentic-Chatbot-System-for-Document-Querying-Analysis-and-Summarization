@@ -13,6 +13,12 @@ UNAVAILABLE = "The language model is unavailable. Please try again."
 REQUIRED = ("dataset_sha256", "chunk_size", "k", "embedding_provider", "embedding_model", "commit")
 # Expected to differ between models, or only describe where the same input was found.
 IGNORED = {"provider", "model", "max_output_tokens", "docs", "dataset"}
+THINKING_NOTE = (
+    "\\* Gemini's thinking tokens are on top of its output tokens, while Claude's are already "
+    "included in them, so raw output tokens are not directly comparable between providers. "
+    "Calls that did not report a thinking count are treated as unknown, not zero, so the thinking "
+    "tokens and Gemini's cost including thinking are lower bounds unless every call reported one."
+)
 LIMITATIONS = """- Embeddings were kept fixed: only the chat model changes between columns.
 - Costs are estimates for the chat LLM only, from `docs/pricing.json`. They exclude embeddings and
   are not invoices; `n/a` means a price or a token count is missing.
@@ -123,14 +129,30 @@ def _metric_rows(runs: list[Run]) -> list[list[str]]:
         row("LLM calls", usage("llm_calls")),
         row("Retries (included in calls)", usage("retries")),
         row("Input tokens", usage("input_tokens")),
-        row("Output tokens", usage("output_tokens")),
+        row("Output tokens \\*", usage("output_tokens")),
+        ["Thinking tokens \\*", *(_thinking(run) for run in runs)],
         row("Estimated cost, chat LLM only (USD)", usage("llm_estimated_cost_usd"), 6),
+        row(
+            "Estimated cost, chat LLM only, including thinking (USD) \\*",
+            usage("llm_estimated_cost_with_thinking_usd"),
+            6,
+        ),
         row("Language retries", usage("language_retries")),
         row("Failed answers (model unavailable)", lambda run: len(_failed(run))),
         row("Failed summary chunks", usage("failed_chunks")),
         row("Answers possibly cut off at the output cap", lambda run: len(_cut_off(run))),
     ]
     return rows
+
+
+def _thinking(run: Run) -> str:
+    """Reported thinking tokens and how many calls reported them; older files record neither."""
+    usage = run.get("usage", {})
+    reported = usage.get("thinking_tokens_reported_calls")
+    if reported is None:
+        return "n/a (not recorded)"
+    total = _number(usage.get("thinking_tokens"))
+    return f"{total} ({reported} of {usage.get('llm_calls')} calls reported)"
 
 
 def _failed(run: Run) -> list[str]:
@@ -226,7 +248,7 @@ def _section(runs: list[Run], mismatches: list[str]) -> str:
                 f"**Warning:** {label} reached its output cap on {', '.join(cut)}; "
                 "those answers may be incomplete."
             )
-    parts += ["### Metrics", _table(["Metric", *labels], _metric_rows(runs))]
+    parts += ["### Metrics", _table(["Metric", *labels], _metric_rows(runs)), THINKING_NOTE]
 
     header = ["Question", "Expected intent"]
     for label in labels:
