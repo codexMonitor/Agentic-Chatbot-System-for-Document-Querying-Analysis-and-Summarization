@@ -82,7 +82,7 @@ The complete settings and placeholder values are in [.env.example](.env.example)
 | Variables | Purpose |
 |---|---|
 | `DOC_AGENT_LLM_PROVIDER`, `DOC_AGENT_LLM_MODEL`, `GEMINI_API_KEY` | Select Gemini chat and its model and key, or use `fake` offline. |
-| `DOC_AGENT_ANTHROPIC_MODEL`, `ANTHROPIC_API_KEY` | Configure optional Anthropic chat. |
+| `DOC_AGENT_ANTHROPIC_MODEL`, `ANTHROPIC_API_KEY` | Configure optional Anthropic chat. With `DOC_AGENT_LLM_PROVIDER=anthropic`, a Claude name in `DOC_AGENT_LLM_MODEL` also works if `DOC_AGENT_ANTHROPIC_MODEL` is not set. |
 | `DOC_AGENT_EMBEDDING_PROVIDER`, `DOC_AGENT_EMBEDDING_MODEL` | Select Gemini embeddings or the offline `fake` embedder. |
 | `DOC_AGENT_VECTOR_STORE`, `DOC_AGENT_PERSIST_DIR` | Select `memory`, `chroma`, or `supabase`; Chroma stores local data in the persistence directory. |
 | `SUPABASE_URL`, `SUPABASE_API_KEY` | Supabase project URL and server-side secret key when using Supabase. |
@@ -92,7 +92,8 @@ The complete settings and placeholder values are in [.env.example](.env.example)
 | `DOC_AGENT_MAX_REQUESTS_PER_SESSION`, `DOC_AGENT_MAX_REQUESTS_PER_DAY`, `DOC_AGENT_MAX_SUMMARIES_PER_DAY`, `DOC_AGENT_MAX_CONCURRENT_REQUESTS`, `DOC_AGENT_MAX_QUESTION_CHARS` | Demo usage limits: 30, 300, 5, 2 and 1000. No effect outside demo mode. |
 | `DOC_AGENT_DEMO_ALLOW_UPLOADS` | Lets demo visitors who enter the password upload documents; off by default, and ignored without `DOC_AGENT_APP_PASSWORD`. |
 | `DOC_AGENT_DEMO_MAX_UPLOAD_MB`, `DOC_AGENT_DEMO_MAX_UPLOADED_DOCUMENTS` | Demo upload limits: 5 MB per file and 5 uploaded documents. |
-| `DOC_AGENT_DEMO_SEED_DOCUMENTS` | Pre-loaded demo documents that visitors cannot replace or delete, separated by semicolons; default `2611.13436v1.pdf`. |
+| `DOC_AGENT_DEMO_UPLOAD_TIMEOUT_SECONDS` | Time allowed for one demo upload, including waits for rate limits: 240 seconds. |
+| `DOC_AGENT_DEMO_SEED_DOCUMENTS` | Pre-loaded demo documents that visitors cannot replace or delete, separated by semicolons. Absent: `2611.13436v1.pdf` is protected. Empty: nothing is protected. |
 | `DOC_AGENT_DEMO_BANNER_TEXT` | Rewords the one-line notice shown to demo visitors; empty uses the default. |
 | `DOC_AGENT_APP_PASSWORD` | Optional UI password; empty leaves the UI open. |
 
@@ -108,7 +109,8 @@ mix existing vectors with the new model.
 ## Hosting
 
 This publishes a read-only demo on Streamlit Community Cloud: visitors ask about documents you loaded
-beforehand. You can also [allow uploads](#optional-allow-uploads) behind a password. [ADR-0021](docs/adr/0021-read-only-public-demo.md) explains the design and its risks.
+beforehand. You can also [allow uploads](#optional-allow-uploads) behind a password. Claude writes the
+answers and summaries; Gemini creates the embeddings. [ADR-0021](docs/adr/0021-read-only-public-demo.md) explains the design and its risks.
 
 ### Try it locally first
 
@@ -133,7 +135,7 @@ $env:DOC_AGENT_DEMO_MODE = "true"
 & "$repo\.venv\Scripts\streamlit.exe" run "$repo\streamlit_app.py" --server.address localhost
 ```
 
-The model selector must show `fake / default`. Ask for a summary twice to see the summary limit, and
+The sidebar must show `fake / default` under Model. Ask for a summary twice to see the summary limit, and
 a sixth question to see the session limit. Close the window afterwards to discard the settings.
 
 ### 1. Prepare the accounts
@@ -141,10 +143,12 @@ a sixth question to see the session limit. Close the window afterwards to discar
 1. **Supabase:** create a new project used only for this demo. Its secret key gives full access, so
    never use a project that holds other data. In the SQL editor, run all of
    [docs/supabase.sql](docs/supabase.sql). Copy the project URL and a server-side secret key.
-2. **Gemini:** create an API key used only for this demo. Set a spending limit or budget alert on
+2. **Gemini:** create an API key used only for this demo. It is always needed, because it creates the
+   embeddings for documents and questions. Set a spending limit or budget alert on
    every key that has billing enabled; a project without billing cannot be charged.
-3. **Anthropic:** do nothing. `ANTHROPIC_API_KEY` must **not** be added to the host, so Claude is not
-   offered.
+3. **Anthropic:** in the Claude Console, create an API key used only for this demo, preferably in its
+   own workspace, and set a spend limit. Claude answers and summarizes, so visitors spend your credit.
+   To use Gemini instead, skip this and follow [Change the model](#optional-change-the-model).
 
 ### 2. Load the documents from your computer
 
@@ -191,7 +195,8 @@ documents".
 ### Optional: allow uploads
 
 Visitors who enter the password can then upload documents, and delete uploaded ones. Everyone with
-the password can read and delete every uploaded document. The pre-loaded documents stay protected.
+the password can read and delete every uploaded document. The pre-loaded paper stays protected unless
+you change that in step 2.
 
 1. Add these lines to the app's **Secrets**, keeping `DOC_AGENT_DEMO_MODE = "true"`:
 
@@ -200,9 +205,18 @@ the password can read and delete every uploaded document. The pre-loaded documen
    DOC_AGENT_DEMO_ALLOW_UPLOADS = "true"
    ```
 
-2. If you loaded anything other than the default paper, also add `DOC_AGENT_DEMO_SEED_DOCUMENTS`.
-   **Documents not listed there can be deleted.**
+2. Choose which documents visitors cannot replace or delete, with `DOC_AGENT_DEMO_SEED_DOCUMENTS`:
+
+   | In Secrets | Protected |
+   |---|---|
+   | No such line | `2611.13436v1.pdf` |
+   | `DOC_AGENT_DEMO_SEED_DOCUMENTS = ""` | Nothing: every document can be replaced and deleted. |
+   | `DOC_AGENT_DEMO_SEED_DOCUMENTS = "a.pdf;b.pdf"` | Only the documents listed. |
+
+   Documents that are not protected count towards the limit of 5 uploaded documents.
 3. Save and reboot the app from its menu on share.streamlit.io.
+
+While the store holds no documents, the page asks visitors to upload one.
 
 Each upload counts as one question towards the usage limits. A summary covers all documents, so
 uploads make each summary use more LLM calls; consider lowering `DOC_AGENT_MAX_SUMMARIES_PER_DAY`.
@@ -210,6 +224,39 @@ uploads make each summary use more LLM calls; consider lowering `DOC_AGENT_MAX_S
 To turn uploads off, set `DOC_AGENT_DEMO_ALLOW_UPLOADS = "false"` and reboot. Deleting the line is
 not enough until the app restarts. Keep the password if you want the demo to stay private. Documents
 already uploaded stay in Supabase and remain visible, so delete them in the app first.
+
+### Optional: change the model
+
+Visitors cannot choose the model: the sidebar only shows the one set in **Secrets**. Edit these lines,
+then save and reboot the app.
+
+| Model | `DOC_AGENT_LLM_PROVIDER` | `DOC_AGENT_LLM_MODEL` | Key |
+|---|---|---|---|
+| Claude | `"anthropic"` | `"claude-haiku-5-5"` | `ANTHROPIC_API_KEY` |
+| Gemini | `"gemini"` | `"gemini-3.5-flash-lite"` | `GEMINI_API_KEY` |
+
+Leave the embedding settings and `GEMINI_API_KEY` in place either way; the documents do not need to be
+loaded again. With Gemini, also set `DOC_AGENT_DEMO_BANNER_TEXT`, because the default notice names
+Anthropic.
+
+### If an upload fails
+
+The page shows the reason. For details, open the app as its owner, choose **Manage app** in the
+lower-right corner, and look in the log for a line starting with `upload failed`:
+
+```text
+doc_agent.services.uploads: upload failed: error=LLMError cause=ClientError stage=embed file="paper.pdf" bytes=2215244 chunks=88
+```
+
+`error` and `cause` are exception types. The line never contains file content, keys or addresses.
+`stage` shows where the upload stopped:
+
+| Stage | What to check |
+|---|---|
+| `read` | The file itself, or a limit that refused it. `error=ModuleNotFoundError` means that a package is missing from [requirements.txt](requirements.txt). |
+| `chunk` | The file has no text, for example because it is a scan. |
+| `embed` | The Gemini key and its quota. `error=RequestDeadlineExceeded` means the upload took longer than `DOC_AGENT_DEMO_UPLOAD_TIMEOUT_SECONDS`. |
+| `store` | Whether the Supabase project is paused, and its URL and key. |
 
 ### Good to know
 
@@ -221,8 +268,8 @@ already uploaded stay in Supabase and remain visible, so delete them in the app 
 
 ### Take it down or replace the keys
 
-- **Take it down:** delete the app from its menu on share.streamlit.io, delete the demo's Gemini key,
-  then delete the Supabase demo project.
+- **Take it down:** delete the app from its menu on share.streamlit.io, delete the demo's Gemini and
+  Anthropic keys, then delete the Supabase demo project.
 - **Replace a key:** create the new key, put it in the app's Secrets, reboot the app, check that it
   answers, then delete the old key. If a key has leaked, delete the old one first.
 

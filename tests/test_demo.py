@@ -19,6 +19,7 @@ from doc_agent.app_service import (
     DEMO_NOT_READY,
     DEMO_READ_ONLY,
     DEMO_SEED_PROTECTED,
+    DEMO_UPLOAD_FIRST,
     DEMO_UPLOADS_NEED_PASSWORD,
     DocAgentApp,
 )
@@ -39,7 +40,10 @@ from doc_agent.ui.app import InProcessClient, create_client
 
 ROOT = Path(__file__).parents[1]
 ENTRY = ROOT / "streamlit_app.py"
-BANNER = "Please don't enter private information. Questions are sent to the Gemini API."
+BANNER = (
+    "Please don't enter private information. Questions are sent to the Anthropic API; uploaded "
+    "documents are also sent to the Gemini API for embeddings (free tier)."
+)
 
 
 class CountingLLM(FakeLLM):
@@ -200,6 +204,35 @@ def test_preloaded_document_cannot_be_deleted(demo):
     assert env.store.sources() == ["paper.txt"]
 
 
+@pytest.mark.parametrize(
+    ("value", "protected"),
+    [
+        (None, ("2611.13436v1.pdf",)),
+        ("", ()),
+        (" ; ", ()),
+        ("a.pdf; Báo cáo, 2026.pdf", ("a.pdf", "Báo cáo, 2026.pdf")),
+    ],
+)
+def test_protected_documents_absent_empty_and_listed(clean_env, value, protected):
+    if value is not None:
+        clean_env.setenv("DOC_AGENT_DEMO_SEED_DOCUMENTS", value)
+    settings = load_settings()
+    assert settings.demo_seed_documents == protected
+    assert settings.is_seed_document("2611.13436v1.pdf") == (value is None)
+
+
+def test_any_document_can_be_replaced_and_deleted_when_none_is_protected(demo):
+    env = demo(**{**UPLOADS, "demo_seed_documents": ()}, demo_max_uploaded_documents=1)
+    with pytest.raises(UsageLimitError, match="limit of 1 uploaded documents"):
+        upload(env.app, "other.txt")
+    upload(env.app, "paper.txt")
+    assert [chunk.text for chunk in env.store.all_chunks()] == ["Kanban limits work in progress."]
+    assert env.app.delete_document("paper.txt", unlocked_session="s1") == 1
+    with pytest.raises(DemoModeError) as error:
+        ask(env.app)
+    assert str(error.value) == DEMO_UPLOAD_FIRST
+
+
 def test_upload_size_and_type_limits(demo):
     env = demo(**UPLOADS, demo_max_upload_mb=1)
     with pytest.raises(DocumentTooLargeError, match="1 MB"):
@@ -354,16 +387,6 @@ def test_summary_cap_stops_before_any_summarize_call(demo):
 
     env.clock.time += timedelta(days=1)
     assert ask(env.app, "s2", "d", "Summarize the document")["answer"] != SUMMARY_LIMIT
-
-
-def test_summary_cap_also_covers_another_selected_provider(demo, monkeypatch):
-    env = demo(max_summaries_per_day=0)
-    other = CountingLLM()
-    monkeypatch.setenv("GEMINI_API_KEY", "placeholder")
-    monkeypatch.setattr(app_service, "_make_llm", lambda settings: other)
-    result = env.app.chat("t1", "Summarize the document", "gemini", "model", session_id="s1")
-    assert result["answer"] == SUMMARY_LIMIT
-    assert other.tasks == ["route"]
 
 
 def test_concurrency_cap_is_friendly_and_frees_the_slot(demo):
@@ -682,6 +705,27 @@ def test_ui_uploads_and_deletes_after_the_password(demo_env):
     app.close()
 
 
+def test_ui_asks_for_an_upload_when_the_last_document_is_deleted(demo_env):
+    demo_env.setenv("DOC_AGENT_DEMO_ALLOW_UPLOADS", "true")
+    demo_env.setenv("DOC_AGENT_APP_PASSWORD", "a-password")
+    demo_env.setenv("DOC_AGENT_DEMO_SEED_DOCUMENTS", "")
+    app = app_service.shared_app(load_settings())
+    app._services.store.add("2611.13436v1.pdf", ["Scrum organizes work into sprints."])
+    at = app_test().run()
+    assert not at.info  # nothing about documents before the password
+    at.text_input[0].set_value("a-password")
+    at.button[0].click().run()
+    assert not at.chat_input[0].disabled and not at.info
+
+    next(b for b in at.button if b.label == "Delete").click().run()
+    assert not at.exception
+    assert app._services.store.sources() == []
+    assert [item.value for item in at.info] == [DEMO_UPLOAD_FIRST]
+    assert at.chat_input[0].disabled
+    assert at.get("file_uploader")
+    app.close()
+
+
 # --- host files ---
 
 
@@ -696,7 +740,7 @@ def test_entry_file_runs_without_keys_or_packages_missing_on_the_host(clean_env,
     pytest.importorskip("streamlit")
     code = f"""
 import sys, socket, runpy
-for name in ("chromadb", "anthropic", "fastapi", "pypdf", "docx", "openpyxl"):
+for name in ("chromadb", "fastapi"):
     sys.modules[name] = None
 def refuse(*args, **kwargs):
     raise AssertionError("network used")
@@ -715,12 +759,19 @@ def test_streamlit_secrets_override_the_environment_and_are_optional(clean_env):
     module = load_module(ENTRY)
     clean_env.setenv("DOC_AGENT_MAX_REQUESTS_PER_DAY", "9")
     clean_env.setenv("UNRELATED", "kept")
-    secrets = {"DOC_AGENT_DEMO_MODE": True, "GEMINI_API_KEY": "placeholder", "UNRELATED": "no"}
+    secrets = {
+        "DOC_AGENT_DEMO_MODE": True,
+        "DOC_AGENT_DEMO_SEED_DOCUMENTS": "",
+        "ANTHROPIC_API_KEY": "placeholder",
+        "GEMINI_API_KEY": "placeholder",
+        "UNRELATED": "no",
+    }
     clean_env.setattr(streamlit, "secrets", secrets)
     module.load_secrets()
     assert load_settings().demo_mode is True
     assert load_settings().max_requests_per_day == 9
-    assert os.environ["GEMINI_API_KEY"] == "placeholder"
+    assert load_settings().demo_seed_documents == ()
+    assert os.environ["GEMINI_API_KEY"] == os.environ["ANTHROPIC_API_KEY"] == "placeholder"
     assert os.environ["UNRELATED"] == "kept"
 
     class NoSecrets:
@@ -738,21 +789,34 @@ def test_host_requirements_match_the_lock_file_and_skip_unused_packages():
 
     host, lock = pins("requirements.txt"), pins("requirements.lock")
     assert host.items() <= lock.items()
-    assert not {"chromadb", "anthropic", "fastapi"} & host.keys()
+    assert {"anthropic", "pypdf", "python-docx", "openpyxl"} <= host.keys()
+    assert not {"chromadb", "fastapi"} & host.keys()
 
 
-def test_secrets_example_is_valid_and_offers_no_claude(clean_env):
+def test_secrets_example_matches_the_settings(clean_env):
     tomllib = pytest.importorskip("tomllib")
     text = (ROOT / ".streamlit" / "secrets.toml.example").read_text(encoding="utf-8")
     values = tomllib.loads(text)
-    assert "ANTHROPIC_API_KEY" not in values
+    module = load_module(ENTRY)
+    # Every setting shown, commented out or not, must exist; every other name must be copied.
+    documented = (ROOT / ".env.example").read_text(encoding="utf-8")
+    for name in re.findall(r"^(?:# )?([A-Z_]+) = ", text, re.MULTILINE):
+        assert f"\n{name}=" in documented
+        assert name.startswith("DOC_AGENT_") or name in module._SECRET_NAMES
     for name, value in values.items():
         clean_env.setenv(name, value)
     settings = load_settings()
     assert settings.demo_mode is True
     assert settings.vector_store == "supabase"
     assert settings.demo_allow_uploads is False
+    assert settings.demo_seed_documents == Settings().demo_seed_documents
+    assert settings.llm_provider == "anthropic"
+    assert settings.anthropic_model == "claude-haiku-5-5"
+    assert settings.embedding_provider == "gemini"
+    assert settings.embedding_model == "gemini-embedding-001"
+    assert all(values[name].startswith("your-") for name in values if name.endswith("_KEY"))
     assert '# DOC_AGENT_DEMO_ALLOW_UPLOADS = "true"' in text
+    assert f'# DOC_AGENT_DEMO_BANNER_TEXT = "{settings.demo_banner_text}"' in text
 
 
 # --- seeding ---
@@ -802,6 +866,10 @@ def test_seed_warns_about_documents_missing_from_the_protected_list(seed, clean_
     assert seed.main([str(seed.document)]) == 0
     assert "WARNING" not in capsys.readouterr().out
     assert seed.module.DEFAULT_FILE.name in Settings().demo_seed_documents
+    # An empty list is a choice to protect nothing.
+    clean_env.setenv("DOC_AGENT_DEMO_SEED_DOCUMENTS", "")
+    assert seed.main([str(seed.document)]) == 0
+    assert "WARNING" not in capsys.readouterr().out
 
 
 def test_seed_reports_missing_and_clashing_files(seed, capsys, tmp_path):

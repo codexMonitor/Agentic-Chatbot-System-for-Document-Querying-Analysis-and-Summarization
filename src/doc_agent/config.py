@@ -63,11 +63,15 @@ class Settings:
     demo_allow_uploads: bool = False
     demo_max_upload_mb: int = 5
     demo_max_uploaded_documents: int = 5
-    # The documents loaded by scripts/seed_demo.py. Visitors can never replace or delete these.
+    # Time allowed for one demo upload, instead of the shorter limit for questions.
+    demo_upload_timeout_seconds: float = 240.0
+    # Pre-loaded documents, which visitors can never replace or delete. Setting the variable to an
+    # empty value protects nothing; leaving it out keeps this default.
     demo_seed_documents: tuple[str, ...] = ("2611.13436v1.pdf",)
     # The notice shown to every demo visitor.
     demo_banner_text: str = (
-        "Please don't enter private information. Questions are sent to the Gemini API."
+        "Please don't enter private information. Questions are sent to the Anthropic API; "
+        "uploaded documents are also sent to the Gemini API for embeddings (free tier)."
     )
     # Optional UI password; empty leaves the UI open. Hidden from repr.
     app_password: str = field(default="", repr=False)
@@ -116,9 +120,12 @@ def _parse_limit(name: str, default: int, minimum: int) -> int:
 
 
 def _parse_names(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
+    """Read a list of names; an absent variable means the default, an empty one means no names."""
+    value = os.environ.get(name)
+    if value is None:
+        return default
     # Semicolons, because file names often contain commas.
-    names = tuple(part.strip() for part in os.environ.get(name, "").split(";") if part.strip())
-    return names or default
+    return tuple(part.strip() for part in value.split(";") if part.strip())
 
 
 def load_settings() -> Settings:
@@ -151,15 +158,26 @@ def load_settings() -> Settings:
         raise ValueError("DOC_AGENT_MIN_CHUNK_CHARS must not be negative")
     if not 0 < summarize_sample_ratio <= 1:
         raise ValueError("DOC_AGENT_SUMMARIZE_SAMPLE_RATIO must be greater than 0 and at most 1")
+    demo_upload_timeout_seconds = float(
+        env.get("DOC_AGENT_DEMO_UPLOAD_TIMEOUT_SECONDS", "").strip()
+        or defaults.demo_upload_timeout_seconds
+    )
+    if not math.isfinite(demo_upload_timeout_seconds) or demo_upload_timeout_seconds <= 0:
+        raise ValueError("DOC_AGENT_DEMO_UPLOAD_TIMEOUT_SECONDS must be finite and positive")
     skip_references = _parse_boolean(
         "DOC_AGENT_SUMMARIZE_SKIP_REFERENCES",
         env.get("DOC_AGENT_SUMMARIZE_SKIP_REFERENCES", str(defaults.summarize_skip_references)),
     )
+    llm_provider = env.get("DOC_AGENT_LLM_PROVIDER", defaults.llm_provider)
+    llm_model = env.get("DOC_AGENT_LLM_MODEL", defaults.llm_model)
+    # DOC_AGENT_LLM_MODEL also names the Claude model, unless it still holds another provider's.
+    claude_in_llm_model = llm_provider == "anthropic" and llm_model.startswith("claude")
+    default_claude = llm_model if claude_in_llm_model else defaults.anthropic_model
     return Settings(
         log_level=env.get("DOC_AGENT_LOG_LEVEL", defaults.log_level),
-        llm_provider=env.get("DOC_AGENT_LLM_PROVIDER", defaults.llm_provider),
-        llm_model=env.get("DOC_AGENT_LLM_MODEL", defaults.llm_model),
-        anthropic_model=env.get("DOC_AGENT_ANTHROPIC_MODEL", defaults.anthropic_model),
+        llm_provider=llm_provider,
+        llm_model=llm_model,
+        anthropic_model=env.get("DOC_AGENT_ANTHROPIC_MODEL", default_claude),
         embedding_provider=env.get("DOC_AGENT_EMBEDDING_PROVIDER", defaults.embedding_provider),
         embedding_model=env.get("DOC_AGENT_EMBEDDING_MODEL", defaults.embedding_model),
         vector_store=env.get("DOC_AGENT_VECTOR_STORE", defaults.vector_store),
@@ -219,6 +237,7 @@ def load_settings() -> Settings:
         demo_max_uploaded_documents=_parse_limit(
             "DOC_AGENT_DEMO_MAX_UPLOADED_DOCUMENTS", defaults.demo_max_uploaded_documents, 0
         ),
+        demo_upload_timeout_seconds=demo_upload_timeout_seconds,
         demo_seed_documents=_parse_names(
             "DOC_AGENT_DEMO_SEED_DOCUMENTS", defaults.demo_seed_documents
         ),

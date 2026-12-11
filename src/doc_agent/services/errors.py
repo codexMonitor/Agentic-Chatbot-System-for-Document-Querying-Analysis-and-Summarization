@@ -95,6 +95,10 @@ class UsageLimitError(Exception):
     """A public demo usage limit was reached; the message is user-facing."""
 
 
+class UploadError(Exception):
+    """An upload failed; the message is user-facing."""
+
+
 class UIClientError(Exception):
     """A user-facing error from the document service."""
 

@@ -9,7 +9,13 @@ _SRC = str(Path(__file__).resolve().parent / "src")
 if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
-_SECRET_NAMES = {"GEMINI_API_KEY", "SUPABASE_URL", "SUPABASE_API_KEY", "LANGSMITH_TRACING"}
+_SECRET_NAMES = {
+    "ANTHROPIC_API_KEY",
+    "GEMINI_API_KEY",
+    "SUPABASE_URL",
+    "SUPABASE_API_KEY",
+    "LANGSMITH_TRACING",
+}
 
 
 def load_secrets() -> None:

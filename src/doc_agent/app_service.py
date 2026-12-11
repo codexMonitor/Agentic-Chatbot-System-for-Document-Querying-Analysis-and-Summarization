@@ -30,6 +30,16 @@ from doc_agent.services.errors import (
 )
 from doc_agent.services.ingestion import LOADERS, ingest_file, unsupported_type_message
 from doc_agent.services.pricing import attach_costs
+from doc_agent.services.uploads import (
+    CLEANUP_FAILED,
+    EARLIER_COPY_KEPT,
+    NOTHING_SAVED,
+    UploadProgress,
+    friendly_upload_error,
+    log_failed_upload,
+    track_upload,
+    upload_stage,
+)
 from doc_agent.services.usage import SUMMARY_COUNTS, UsageTracker, add_summary_counts
 
 logger = logging.getLogger(__name__)
@@ -41,6 +51,9 @@ DEMO_UPLOADS_NEED_PASSWORD = (
 )
 DEMO_SEED_PROTECTED = "The sample documents cannot be replaced or deleted."
 DEMO_NOT_READY = "The demo is not ready yet: its sample documents have not been loaded."
+DEMO_UPLOAD_FIRST = (
+    "There are no documents yet. Upload one in the sidebar to start asking questions."
+)
 DEMO_SESSION_ONLY = (
     "The public demo shows each visitor only their own conversations. "
     "Please start a new conversation."
@@ -115,8 +128,8 @@ class DocAgentApp:
         if self._settings.is_seed_document(source):
             raise DemoModeError(DEMO_SEED_PROTECTED)
 
-    def _check_demo_upload_count(self, source: str) -> None:
-        """Refuse a new document once the cap is reached; replacing an uploaded one is allowed."""
+    def _check_demo_upload_count(self, source: str) -> bool:
+        """Refuse a new document once the cap is reached; return whether one is being replaced."""
         uploaded = [
             name
             for name in self._services.store.sources()
@@ -128,6 +141,7 @@ class DocAgentApp:
                 f"The demo already holds its limit of {limit} uploaded documents. "
                 "Delete one of them first."
             )
+        return source in uploaded
 
     def upload_document(
         self, filename: str, content: bytes, unlocked_session: str | None = None
@@ -137,10 +151,20 @@ class DocAgentApp:
         Demo mode requires `unlocked_session`, the session of a visitor who entered the password,
         and counts each upload as one request against the usage limits.
         """
+        source = Path(filename.replace("\\", "/")).name
+        with track_upload() as progress:
+            try:
+                return self._accept_upload(source, content, unlocked_session, progress)
+            except Exception as error:
+                log_failed_upload(error, progress, source, len(content))
+                raise
+
+    def _accept_upload(
+        self, source: str, content: bytes, unlocked_session: str | None, progress: UploadProgress
+    ) -> dict[str, str | int]:
         demo = self._settings.demo_mode
         if demo:
             self._check_demo_change(unlocked_session)
-        source = Path(filename.replace("\\", "/")).name
         if not source or source in {".", ".."}:
             raise ValueError("a filename is required")
         suffix = Path(source).suffix.lower()
@@ -153,13 +177,41 @@ class DocAgentApp:
         if not demo:
             return self._ingest_upload(source, content)
         self._check_demo_document(source)
-        with self._demo_change_lock:
-            self._check_demo_upload_count(source)
-            with self._limiter.request(unlocked_session):
-                try:
-                    return self._ingest_upload(source, content)
-                finally:
-                    self._forget_demo_documents()
+        note = NOTHING_SAVED
+        try:
+            with self._demo_change_lock:
+                upload_stage("store")
+                replacing = self._check_demo_upload_count(source)
+                upload_stage("read")
+                timeout_s = self._settings.demo_upload_timeout_seconds
+                with self._limiter.request(unlocked_session):
+                    try:
+                        with request_deadline(timeout_s, timeout_s):
+                            return self._ingest_upload(source, content)
+                    except Exception:
+                        note = self._undo_upload(source, replacing, progress.stage)
+                        raise
+                    finally:
+                        self._forget_demo_documents()
+        except Exception as error:
+            types = ", ".join(sorted(LOADERS))
+            friendly = friendly_upload_error(error, progress.stage, types, note)
+            if friendly is error:
+                raise
+            raise friendly from error
+
+    def _undo_upload(self, source: str, replacing: bool, stage: str) -> str:
+        """Remove what a failed upload left in the store, and describe the outcome."""
+        if replacing:
+            # Stores replace a document in one step, so its earlier copy is still complete.
+            return EARLIER_COPY_KEPT
+        if stage in {"embed", "store"}:
+            try:
+                self._services.store.delete(source)
+            except Exception as error:
+                logger.error("upload cleanup failed: error=%s", type(error).__name__)
+                return CLEANUP_FAILED
+        return NOTHING_SAVED
 
     def _ingest_upload(self, source: str, content: bytes) -> dict[str, str | int]:
         with TemporaryDirectory() as directory:
@@ -237,7 +289,9 @@ class DocAgentApp:
                 f"Please keep questions under {self._settings.max_question_chars} characters."
             )
         if not self.list_documents():
-            raise DemoModeError(DEMO_NOT_READY)
+            raise DemoModeError(
+                DEMO_UPLOAD_FIRST if self._settings.demo_uploads_enabled else DEMO_NOT_READY
+            )
         with self._limiter.request(session_id):
             self._claim_thread(thread_id, session_id)
             return self._run_turn(thread_id, message, selected)
