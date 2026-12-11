@@ -35,6 +35,5 @@ and nothing else.
     long analysis answers); Gemini calls set no cap.
   - Claude Haiku 5.5 thinks by default and its thinking counts towards that cap and as output
     tokens. Gemini thinking tokens, if any, are not included in the recorded output tokens.
-  - HTTP 529 (Anthropic overloaded) is not in the shared list of retryable errors.
   - The providers count tokens differently, and latency includes rate-limit waits.
 - Each model is run once, so small differences are not conclusive.
