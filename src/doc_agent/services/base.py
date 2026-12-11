@@ -27,6 +27,14 @@ class Embedder(Protocol):
         ...
 
 
+class SummaryBudget(Protocol):
+    """Provider-neutral check made before a summary spends any LLM calls."""
+
+    def start_summary(self) -> str | None:
+        """Count one summary, or return a user-facing refusal when none is left."""
+        ...
+
+
 class VectorStore(Protocol):
     """Storage interface for document chunks and their embeddings."""
 

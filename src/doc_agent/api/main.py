@@ -2,7 +2,8 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
 
 from doc_agent.api.deps import get_doc_agent
 from doc_agent.api.schemas import (
@@ -26,6 +27,7 @@ from doc_agent.app_service import (
 from doc_agent.config import Settings, load_settings
 from doc_agent.logging_config import configure_logging
 from doc_agent.services import Services, build_services
+from doc_agent.services.errors import DemoModeError
 
 
 def create_app(services: Services | None = None, settings: Settings | None = None) -> FastAPI:
@@ -48,6 +50,11 @@ def create_app(services: Services | None = None, settings: Settings | None = Non
     app.state.doc_agent = (
         DocAgentApp(services, settings) if services is not None and settings is not None else None
     )
+
+    # Demo mode refuses API uploads, deletions, chat and thread listing: the API has no sessions.
+    @app.exception_handler(DemoModeError)
+    def demo_mode_error(request: Request, error: DemoModeError) -> JSONResponse:
+        return JSONResponse(status_code=403, content={"detail": str(error)})
 
     @app.get("/health", response_model=HealthResponse)
     def health() -> dict[str, str]:

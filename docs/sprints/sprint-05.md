@@ -11,6 +11,7 @@ document assistant's existing behavior.
 - [x] T5.2 Logging and errors.
 - [x] T5.5 Diagrams from code.
 - [x] T5.6 Delivery documentation and fresh-clone check.
+- [ ] T5.9 Hosted demo: code ready; the human creates and checks the hosted app.
 
 Other Phase 5 tasks are outside this work.
 
@@ -32,6 +33,9 @@ Other Phase 5 tasks are outside this work.
   cost was lower (QA $0.007217 against $0.010770; summary $0.024506 against $0.030328). These are
   single runs; see [ADR-0020](../adr/0020-llm-comparison-method.md#result) for the caveats. Rating
   the two summaries awaits the human.
+- T5.9: Prepare a read-only public demo instead of the shared upload space in the spec
+  ([ADR-0021](../adr/0021-read-only-public-demo.md)): entry file, demo mode, usage limits, seeding
+  script, optional password and [hosting steps](../../README.md#hosting). Hosting awaits the human.
 - Type checking: `mypy --ignore-missing-imports src\doc_agent` reported 28 errors in eight
   files, including provider SDK type mismatches and existing application typing issues.
   A permanent checker configuration was not added because resolving them requires broader work.

@@ -111,6 +111,7 @@ def build_graph(
             sample_ratio=settings.summarize_sample_ratio,
             skip_references=settings.summarize_skip_references,
             retry_pause_s=settings.summarize_retry_pause_s,
+            budget=services.limiter,
         ),
     )
     graph.add_edge(START, "rewrite")

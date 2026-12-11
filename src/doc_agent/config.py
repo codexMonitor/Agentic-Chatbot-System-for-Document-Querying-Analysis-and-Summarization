@@ -1,6 +1,6 @@
 import math
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -47,6 +47,15 @@ class Settings:
     ui_mode: str = "embedded"
     api_url: str = "http://127.0.0.1:8000"
     ui_timeout_s: float = 660.0
+    # Read-only public demo; the limits below apply only when it is on.
+    demo_mode: bool = False
+    max_requests_per_session: int = 30
+    max_requests_per_day: int = 300
+    max_summaries_per_day: int = 5
+    max_concurrent_requests: int = 2
+    max_question_chars: int = 1000
+    # Optional UI password; empty leaves the UI open. Hidden from repr.
+    app_password: str = field(default="", repr=False)
 
     @property
     def checkpoint_path(self) -> Path:
@@ -61,6 +70,13 @@ def _parse_boolean(name: str, value: str) -> bool:
     if value not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
         raise ValueError(f"{name} must be a boolean")
     return value in {"true", "1", "yes", "on"}
+
+
+def _parse_limit(name: str, default: int, minimum: int) -> int:
+    value = int(os.environ.get(name, "").strip() or default)
+    if value < minimum:
+        raise ValueError(f"{name} must be at least {minimum}")
+    return value
 
 
 def load_settings() -> Settings:
@@ -133,4 +149,23 @@ def load_settings() -> Settings:
         ui_mode=env.get("DOC_AGENT_MODE", defaults.ui_mode),
         api_url=env.get("DOC_AGENT_API_URL", defaults.api_url),
         ui_timeout_s=ui_timeout_s,
+        demo_mode=_parse_boolean(
+            "DOC_AGENT_DEMO_MODE", env.get("DOC_AGENT_DEMO_MODE", "").strip() or "false"
+        ),
+        max_requests_per_session=_parse_limit(
+            "DOC_AGENT_MAX_REQUESTS_PER_SESSION", defaults.max_requests_per_session, 0
+        ),
+        max_requests_per_day=_parse_limit(
+            "DOC_AGENT_MAX_REQUESTS_PER_DAY", defaults.max_requests_per_day, 0
+        ),
+        max_summaries_per_day=_parse_limit(
+            "DOC_AGENT_MAX_SUMMARIES_PER_DAY", defaults.max_summaries_per_day, 0
+        ),
+        max_concurrent_requests=_parse_limit(
+            "DOC_AGENT_MAX_CONCURRENT_REQUESTS", defaults.max_concurrent_requests, 1
+        ),
+        max_question_chars=_parse_limit(
+            "DOC_AGENT_MAX_QUESTION_CHARS", defaults.max_question_chars, 1
+        ),
+        app_password=env.get("DOC_AGENT_APP_PASSWORD", defaults.app_password).strip(),
     )

@@ -23,5 +23,6 @@
 | [0018](0018-local-fresh-clone-check.md) | Use a local source for the T5.6 fresh-clone check | Accepted for T5.6 | Verify the committed branch in a temporary local clone rather than cloning GitHub. |
 | [0019](0019-offline-report-figures.md) | Generate report charts offline | Accepted for T5.10 | Generate charts from saved results; report placement and captions remain human work. |
 | [0020](0020-llm-comparison-method.md) | LLM comparison method | Accepted for T5.8 | Compare chat models with fixed embeddings and refuse runs made under different conditions. |
+| [0021](0021-read-only-public-demo.md) | Read-only public demo | Accepted for T5.9 | Host a demo with fixed documents, private conversations and usage limits. |
 
 Open decisions are listed in [proposed.md](proposed.md).

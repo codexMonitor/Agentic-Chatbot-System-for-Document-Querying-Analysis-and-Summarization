@@ -87,6 +87,14 @@ class ProviderRequestError(Exception):
     """A provider needs attention before the user can retry."""
 
 
+class DemoModeError(Exception):
+    """The operation is not available in the read-only public demo."""
+
+
+class UsageLimitError(Exception):
+    """A public demo usage limit was reached; the message is user-facing."""
+
+
 class UIClientError(Exception):
     """A user-facing error from the document service."""
 

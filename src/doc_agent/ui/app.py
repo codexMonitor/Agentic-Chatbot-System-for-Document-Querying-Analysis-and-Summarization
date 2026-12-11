@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
+import logging
 import uuid
 from collections.abc import Callable
 from datetime import datetime
@@ -9,14 +11,38 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 
-from doc_agent.app_service import DocAgentApp, ProviderRequestError
+from doc_agent.app_service import (
+    DEMO_NOT_READY,
+    DEMO_READ_ONLY,
+    DocAgentApp,
+    ProviderRequestError,
+    shared_app,
+)
 from doc_agent.config import Settings, load_settings
 from doc_agent.logging_config import configure_logging
 from doc_agent.services import build_services
-from doc_agent.services.errors import LLMError, UIClientError
+from doc_agent.services.errors import (
+    DemoModeError,
+    LLMError,
+    UIClientError,
+    UsageLimitError,
+    mask_secrets,
+)
 from doc_agent.services.ingestion import LOADERS
 
+logger = logging.getLogger(__name__)
+
 SUPPORTED_EXTENSIONS = tuple(sorted(suffix.removeprefix(".") for suffix in LOADERS))
+
+
+DEMO_UNAVAILABLE = "The demo is temporarily unavailable. Please try again later."
+DEMO_BANNER = """**This is a public demo.**
+
+- Do not enter personal or private information.
+- Your questions are sent to the Gemini API. On its free tier, Google may use the content to improve
+  its products.
+- All visitors share the same pre-loaded sample documents.
+- Usage is limited, and answers may be wrong."""
 
 
 class Client(Protocol):
@@ -167,16 +193,28 @@ class HTTPClient:
 
 
 class InProcessClient:
-    """UI client that calls the application facade in the Streamlit process."""
+    """UI client that calls the application facade in the Streamlit process.
 
-    def __init__(self, app: DocAgentApp) -> None:
+    A `session_id` marks a public demo visitor: it is passed to the calls that are isolated per
+    session, and unexpected errors are hidden from the visitor.
+    """
+
+    def __init__(self, app: DocAgentApp, session_id: str | None = None) -> None:
         self._app = app
+        self._session_id = session_id
+        self._session = {} if session_id is None else {"session_id": session_id}
 
-    def _call(self, operation: Callable[..., Any], *args: Any) -> Any:
+    def _call(self, operation: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
         try:
-            return operation(*args)
-        except (ValueError, ProviderRequestError) as error:
+            return operation(*args, **kwargs)
+        except (ValueError, ProviderRequestError, DemoModeError, UsageLimitError) as error:
             raise UIClientError(str(error)) from error
+        except Exception as error:
+            if self._session_id is None:
+                raise
+            # Only the type: the message could contain a visitor's question.
+            logger.error("demo request failed: %s", type(error).__name__)
+            raise UIClientError(DEMO_UNAVAILABLE) from error
 
     def upload_document(self, filename: str, content: bytes) -> dict[str, Any]:
         """Upload document bytes through the application facade."""
@@ -184,19 +222,19 @@ class InProcessClient:
 
     def list_documents(self) -> list[str]:
         """Return source names from the application facade."""
-        return self._app.list_documents()
+        return self._call(self._app.list_documents)
 
     def delete_document(self, source: str) -> int:
         """Delete a document through the application facade."""
-        return self._app.delete_document(source)
+        return self._call(self._app.delete_document, source)
 
     def chat(
         self, thread_id: str, message: str, provider: str | None = None, model: str | None = None
     ) -> dict[str, Any]:
         """Run a chat turn through the application facade."""
         if provider is None and model is None:
-            return self._call(self._app.chat, thread_id, message)
-        return self._call(self._app.chat, thread_id, message, provider, model)
+            return self._call(self._app.chat, thread_id, message, **self._session)
+        return self._call(self._app.chat, thread_id, message, provider, model, **self._session)
 
     def list_providers(self) -> list[dict[str, str]]:
         """Return provider choices from the application facade."""
@@ -204,18 +242,18 @@ class InProcessClient:
 
     def list_threads(self) -> list[dict[str, Any]]:
         """Return saved conversation summaries from the application facade."""
-        return self._app.list_threads()
+        return self._call(self._app.list_threads)
 
     def get_thread(self, thread_id: str) -> dict[str, Any]:
         """Load a saved conversation or raise a UI-facing not-found error."""
-        thread = self._app.get_thread(thread_id)
+        thread = self._call(self._app.get_thread, thread_id, **self._session)
         if thread is None:
             raise UIClientError("That conversation was not found.")
         return thread
 
     def delete_thread(self, thread_id: str) -> bool:
         """Delete a saved conversation through the application facade."""
-        return self._app.delete_thread(thread_id)
+        return self._call(self._app.delete_thread, thread_id, **self._session)
 
 
 def create_client(settings: Settings | None = None) -> Client:
@@ -223,6 +261,10 @@ def create_client(settings: Settings | None = None) -> Client:
     active_settings = settings or load_settings()
     if active_settings.ui_timeout_s <= active_settings.summarize_timeout_s:
         raise ValueError("DOC_AGENT_UI_TIMEOUT_S must be longer than DOC_AGENT_SUMMARIZE_TIMEOUT_S")
+    if active_settings.demo_mode:
+        if active_settings.ui_mode != "embedded":
+            raise ValueError("DOC_AGENT_DEMO_MODE needs DOC_AGENT_MODE=embedded")
+        return InProcessClient(shared_app(active_settings), session_id=str(uuid.uuid4()))
     if active_settings.ui_mode == "embedded":
         return InProcessClient(DocAgentApp(build_services(active_settings), active_settings))
     if active_settings.ui_mode == "http":
@@ -285,6 +327,32 @@ def _format_thread_date(value: str | None) -> str:
         return value[:10]
 
 
+def _password_gate(st: Any, password: str) -> None:
+    """Stop the page until the visitor enters the configured password."""
+    if st.session_state.get("_doc_agent_unlocked"):
+        return
+    with st.form("password"):
+        entered = st.text_input("Password", type="password")
+        submitted = st.form_submit_button("Enter")
+    if submitted:
+        if hmac.compare_digest(entered.encode("utf-8"), password.encode("utf-8")):
+            st.session_state["_doc_agent_unlocked"] = True
+            st.rerun()
+        st.error("That password is not correct.")
+    st.stop()
+
+
+def _session_threads(client: Client, thread_ids: list[str]) -> list[dict[str, Any]]:
+    """Load this demo session's own conversations, newest first, skipping unsaved ones."""
+    threads = []
+    for thread_id in reversed(thread_ids):
+        try:
+            threads.append(client.get_thread(thread_id))
+        except UIClientError:
+            continue
+    return threads
+
+
 def main(client: Client | None = None) -> None:
     """Render the Streamlit document assistant and handle user interactions."""
     import streamlit as st
@@ -293,10 +361,17 @@ def main(client: Client | None = None) -> None:
     st.title("Document assistant")
 
     try:
-        configure_logging(load_settings().log_level)
+        settings = load_settings()
+        configure_logging(settings.log_level)
     except ValueError as error:
         st.error(f"Could not start the document assistant: {error} Check DOC_AGENT_* settings.")
         st.stop()
+
+    demo = settings.demo_mode
+    if demo:
+        st.warning(DEMO_BANNER)
+    if settings.app_password:
+        _password_gate(st, settings.app_password)
 
     if client is None and "_doc_agent_client" not in st.session_state:
         try:
@@ -314,6 +389,14 @@ def main(client: Client | None = None) -> None:
                 "Check the provider and DOC_AGENT_* settings in .env."
             )
             st.stop()
+        except Exception as error:
+            if not demo:
+                raise
+            logger.error(
+                "demo startup failed: %s: %s", type(error).__name__, mask_secrets(str(error))
+            )
+            st.error(DEMO_UNAVAILABLE)
+            st.stop()
     if client is None:
         client = st.session_state["_doc_agent_client"]
 
@@ -321,6 +404,8 @@ def main(client: Client | None = None) -> None:
         st.session_state["active_thread_id"] = str(uuid.uuid4())
     if "chat_messages" not in st.session_state:
         st.session_state["chat_messages"] = []
+    if demo and "demo_thread_ids" not in st.session_state:
+        st.session_state["demo_thread_ids"] = []
 
     with st.sidebar:
         st.header("Model")
@@ -350,7 +435,10 @@ def main(client: Client | None = None) -> None:
             st.rerun()
 
         try:
-            threads = client.list_threads()
+            if demo:
+                threads = _session_threads(client, st.session_state["demo_thread_ids"])
+            else:
+                threads = client.list_threads()
         except UIClientError as error:
             st.error(str(error))
             threads = []
@@ -400,27 +488,35 @@ def main(client: Client | None = None) -> None:
 
         st.divider()
         st.header("Documents")
-        uploaded = st.file_uploader(
-            "Upload documents",
-            type=SUPPORTED_EXTENSIONS,
-            accept_multiple_files=True,
-        )
-        if st.button("Upload selected files", use_container_width=True):
-            for file in uploaded or []:
-                content = file.getvalue()
-                try:
-                    client.upload_document(file.name, content)
-                except UIClientError as error:
-                    st.error(f"Could not upload {file.name}: {error}")
-                else:
-                    st.success(f"Uploaded {file.name}")
+        if demo:
+            st.caption(DEMO_READ_ONLY)
+        else:
+            uploaded = st.file_uploader(
+                "Upload documents",
+                type=SUPPORTED_EXTENSIONS,
+                accept_multiple_files=True,
+            )
+            if st.button("Upload selected files", use_container_width=True):
+                for file in uploaded or []:
+                    content = file.getvalue()
+                    try:
+                        client.upload_document(file.name, content)
+                    except UIClientError as error:
+                        st.error(f"Could not upload {file.name}: {error}")
+                    else:
+                        st.success(f"Uploaded {file.name}")
 
+        demo_ready = True
         try:
             documents = client.list_documents()
+            demo_ready = bool(documents) or not demo
         except UIClientError as error:
             st.error(str(error))
             documents = []
         for source in documents:
+            if demo:
+                st.caption(source)
+                continue
             source_key = hashlib.sha256(source.encode("utf-8")).hexdigest()
             source_column, remove_column = st.columns([5, 1])
             source_column.caption(source)
@@ -439,8 +535,18 @@ def main(client: Client | None = None) -> None:
     for message in st.session_state["chat_messages"]:
         _show_message(st, message)
 
-    prompt = st.chat_input("Ask a question about your documents", disabled=not providers)
+    if not demo_ready:
+        st.info(DEMO_NOT_READY)
+    prompt = st.chat_input(
+        "Ask a question about the sample documents"
+        if demo
+        else "Ask a question about your documents",
+        max_chars=settings.max_question_chars if demo else None,
+        disabled=not providers or not demo_ready,
+    )
     if prompt:
+        if demo and st.session_state["active_thread_id"] not in st.session_state["demo_thread_ids"]:
+            st.session_state["demo_thread_ids"].append(st.session_state["active_thread_id"])
         user_message = {"role": "user", "content": prompt}
         st.session_state["chat_messages"].append(user_message)
         _show_message(st, user_message)
@@ -450,7 +556,7 @@ def main(client: Client | None = None) -> None:
                     st.session_state["active_thread_id"], prompt, selected_provider
                 )
             except UIClientError as error:
-                st.error(str(error))
+                (st.warning if demo else st.error)(str(error))
             else:
                 answer = result["answer"]
                 assistant_message = {
