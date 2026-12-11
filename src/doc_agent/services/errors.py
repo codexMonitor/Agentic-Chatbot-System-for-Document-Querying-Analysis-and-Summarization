@@ -88,7 +88,7 @@ class ProviderRequestError(Exception):
 
 
 class DemoModeError(Exception):
-    """The operation is not available in the read-only public demo."""
+    """The operation is not available in the public demo."""
 
 
 class UsageLimitError(Exception):

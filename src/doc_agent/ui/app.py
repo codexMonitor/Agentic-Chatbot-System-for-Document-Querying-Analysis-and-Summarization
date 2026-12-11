@@ -14,6 +14,7 @@ import httpx
 from doc_agent.app_service import (
     DEMO_NOT_READY,
     DEMO_READ_ONLY,
+    DEMO_UPLOADS_NEED_PASSWORD,
     DocAgentApp,
     ProviderRequestError,
     shared_app,
@@ -196,13 +197,17 @@ class InProcessClient:
     """UI client that calls the application facade in the Streamlit process.
 
     A `session_id` marks a public demo visitor: it is passed to the calls that are isolated per
-    session, and unexpected errors are hidden from the visitor.
+    session, and unexpected errors are hidden from the visitor. `unlocked` says that the visitor
+    entered the password, which the facade requires for uploads and deletions.
     """
 
-    def __init__(self, app: DocAgentApp, session_id: str | None = None) -> None:
+    def __init__(
+        self, app: DocAgentApp, session_id: str | None = None, unlocked: bool = False
+    ) -> None:
         self._app = app
         self._session_id = session_id
         self._session = {} if session_id is None else {"session_id": session_id}
+        self._unlocked = {"unlocked_session": session_id} if unlocked and session_id else {}
 
     def _call(self, operation: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
         try:
@@ -218,7 +223,7 @@ class InProcessClient:
 
     def upload_document(self, filename: str, content: bytes) -> dict[str, Any]:
         """Upload document bytes through the application facade."""
-        return self._call(self._app.upload_document, filename, content)
+        return self._call(self._app.upload_document, filename, content, **self._unlocked)
 
     def list_documents(self) -> list[str]:
         """Return source names from the application facade."""
@@ -226,7 +231,7 @@ class InProcessClient:
 
     def delete_document(self, source: str) -> int:
         """Delete a document through the application facade."""
-        return self._call(self._app.delete_document, source)
+        return self._call(self._app.delete_document, source, **self._unlocked)
 
     def chat(
         self, thread_id: str, message: str, provider: str | None = None, model: str | None = None
@@ -256,15 +261,20 @@ class InProcessClient:
         return self._call(self._app.delete_thread, thread_id, **self._session)
 
 
-def create_client(settings: Settings | None = None) -> Client:
-    """Create the configured embedded or HTTP UI client."""
+def create_client(settings: Settings | None = None, *, unlocked: bool = False) -> Client:
+    """Create the configured embedded or HTTP UI client.
+
+    `unlocked` says that a demo visitor has passed the password gate.
+    """
     active_settings = settings or load_settings()
     if active_settings.ui_timeout_s <= active_settings.summarize_timeout_s:
         raise ValueError("DOC_AGENT_UI_TIMEOUT_S must be longer than DOC_AGENT_SUMMARIZE_TIMEOUT_S")
     if active_settings.demo_mode:
         if active_settings.ui_mode != "embedded":
             raise ValueError("DOC_AGENT_DEMO_MODE needs DOC_AGENT_MODE=embedded")
-        return InProcessClient(shared_app(active_settings), session_id=str(uuid.uuid4()))
+        return InProcessClient(
+            shared_app(active_settings), session_id=str(uuid.uuid4()), unlocked=unlocked
+        )
     if active_settings.ui_mode == "embedded":
         return InProcessClient(DocAgentApp(build_services(active_settings), active_settings))
     if active_settings.ui_mode == "http":
@@ -375,7 +385,9 @@ def main(client: Client | None = None) -> None:
 
     if client is None and "_doc_agent_client" not in st.session_state:
         try:
-            st.session_state["_doc_agent_client"] = create_client()
+            st.session_state["_doc_agent_client"] = create_client(
+                unlocked=bool(st.session_state.get("_doc_agent_unlocked"))
+            )
         except UIClientError as error:
             st.error(
                 f"Could not connect to the document service: {error} "
@@ -488,13 +500,22 @@ def main(client: Client | None = None) -> None:
 
         st.divider()
         st.header("Documents")
-        if demo:
+        if settings.demo_uploads_need_password:
+            st.warning(DEMO_UPLOADS_NEED_PASSWORD)
+        can_change = not demo or settings.demo_uploads_enabled
+        if not can_change:
             st.caption(DEMO_READ_ONLY)
         else:
+            if demo:
+                st.caption(
+                    f"Demo limits: {settings.demo_max_uploaded_documents} uploaded documents, "
+                    f"{settings.upload_limit_mb} MB each."
+                )
             uploaded = st.file_uploader(
                 "Upload documents",
                 type=SUPPORTED_EXTENSIONS,
                 accept_multiple_files=True,
+                **({"max_upload_size": settings.upload_limit_mb} if demo else {}),
             )
             if st.button("Upload selected files", use_container_width=True):
                 for file in uploaded or []:
@@ -514,7 +535,7 @@ def main(client: Client | None = None) -> None:
             st.error(str(error))
             documents = []
         for source in documents:
-            if demo:
+            if not can_change or (demo and settings.is_seed_document(source)):
                 st.caption(source)
                 continue
             source_key = hashlib.sha256(source.encode("utf-8")).hexdigest()

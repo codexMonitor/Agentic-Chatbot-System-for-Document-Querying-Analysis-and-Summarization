@@ -75,6 +75,15 @@ def main(argv: list[str] | None = None) -> int:
             total += count
             print(f"{path.name}: {count} chunks")
         print(f"Loaded {total} chunks from {len(files)} file(s) into '{settings.vector_store}'.")
+        unlisted = [path.name for path in files if not settings.is_seed_document(path.name)]
+        if unlisted:
+            names = ";".join([*settings.demo_seed_documents, *unlisted])
+            print(
+                "WARNING: these documents are not protected if the demo allows uploads: "
+                + ", ".join(unlisted)
+                + ". Add this line to the app's Secrets and to your local settings:\n"
+                + f'DOC_AGENT_DEMO_SEED_DOCUMENTS = "{names}"'
+            )
         print("Documents visitors will see: " + ", ".join(store.sources()))
     except (OSError, ValueError, LLMError, IndexMismatchError) as error:
         print(f"! {error}", file=sys.stderr)

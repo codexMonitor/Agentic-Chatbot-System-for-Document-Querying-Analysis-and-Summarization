@@ -252,7 +252,7 @@ def test_ui_startup_shows_actionable_message_for_client_error(monkeypatch):
     streamlit.error = errors.append
     streamlit.stop = lambda: (_ for _ in ()).throw(StopUI())
 
-    def fail_to_create_client():
+    def fail_to_create_client(**kwargs):
         raise UIClientError("The API refused the connection.")
 
     monkeypatch.setitem(sys.modules, "streamlit", streamlit)

@@ -4,6 +4,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -14,10 +15,22 @@ from fastapi.testclient import TestClient
 
 from doc_agent import app_service
 from doc_agent.api.main import create_app
-from doc_agent.app_service import DEMO_NOT_READY, DEMO_READ_ONLY, DocAgentApp
+from doc_agent.app_service import (
+    DEMO_NOT_READY,
+    DEMO_READ_ONLY,
+    DEMO_SEED_PROTECTED,
+    DEMO_UPLOADS_NEED_PASSWORD,
+    DocAgentApp,
+)
 from doc_agent.config import Settings, load_settings
 from doc_agent.services import Services, build_services
-from doc_agent.services.errors import DemoModeError, UIClientError, UsageLimitError
+from doc_agent.services.errors import (
+    DemoModeError,
+    DocumentTooLargeError,
+    UIClientError,
+    UnsupportedDocumentTypeError,
+    UsageLimitError,
+)
 from doc_agent.services.limits import BUSY, DAILY_LIMIT, SUMMARY_LIMIT, UsageLimiter
 from doc_agent.services.llm import FakeLLM
 from doc_agent.services.vectorstore import InMemoryVectorStore
@@ -114,6 +127,140 @@ def test_empty_store_says_not_ready_without_llm_calls(demo):
     assert env.llm.tasks == []
     env.store.add("paper.txt", ["Scrum organizes work into sprints."])
     assert ask(env.app)["intent"] == "qa"
+
+
+# --- optional uploads ---
+
+UPLOADS = {
+    "demo_allow_uploads": True,
+    "app_password": "a-password",
+    "demo_seed_documents": ("paper.txt",),
+}
+
+
+def upload(app, name="new.txt", content=b"Kanban limits work in progress.", session="s1"):
+    return app.upload_document(name, content, unlocked_session=session)
+
+
+@pytest.mark.parametrize("missing", ["demo_allow_uploads", "app_password"])
+def test_uploads_need_both_the_setting_and_a_password(demo, missing, caplog):
+    env = demo(**{key: value for key, value in UPLOADS.items() if key != missing})
+    with pytest.raises(DemoModeError, match="turned off"):
+        upload(env.app)
+    with pytest.raises(DemoModeError, match="turned off"):
+        env.app.delete_document("new.txt", unlocked_session="s1")
+    assert env.store.sources() == ["paper.txt"]
+    assert (DEMO_UPLOADS_NEED_PASSWORD in caplog.messages) == (missing == "app_password")
+
+
+def test_uploads_need_a_visitor_who_passed_the_password(demo):
+    env = demo(**UPLOADS)
+    locked = InProcessClient(env.app, session_id="s1")
+    for operation in (
+        lambda: locked.upload_document("new.txt", b"text"),
+        lambda: locked.delete_document("new.txt"),
+        lambda: env.app.upload_document("new.txt", b"text"),
+    ):
+        with pytest.raises((UIClientError, DemoModeError), match="turned off"):
+            operation()
+    with TestClient(create_app(env.services, env.app._settings)) as api:
+        response = api.post("/documents", files={"file": ("a.txt", b"text", "text/plain")})
+        assert response.status_code == 403
+        assert api.delete("/documents/new.txt").status_code == 403
+
+
+def test_unlocked_visitor_can_upload_ask_about_and_delete_a_document(demo):
+    env = demo(**UPLOADS)
+    client = InProcessClient(env.app, session_id="s1", unlocked=True)
+    assert client.list_documents() == ["paper.txt"]
+    client.upload_document("new.txt", b"Kanban limits work in progress.")
+    assert client.list_documents() == ["new.txt", "paper.txt"]
+    sources = client.chat("t1", "What does Kanban limit?")["sources"]
+    assert [item["source"] for item in sources] == ["new.txt"]
+    assert client.delete_document("new.txt") == 1
+    assert client.list_documents() == ["paper.txt"]
+
+
+@pytest.mark.parametrize("name", ["paper.txt", "PAPER.TXT", "C:\\docs\\paper.txt", "../paper.txt"])
+def test_preloaded_document_cannot_be_replaced(demo, name):
+    env = demo(**UPLOADS)
+    before = env.store.all_chunks()
+    with pytest.raises(DemoModeError) as error:
+        upload(env.app, name)
+    assert str(error.value) == DEMO_SEED_PROTECTED
+    assert env.store.all_chunks() == before
+
+
+def test_preloaded_document_cannot_be_deleted(demo):
+    env = demo(**UPLOADS)
+    for name in ("paper.txt", "Paper.txt"):
+        with pytest.raises(DemoModeError, match="cannot be replaced or deleted"):
+            env.app.delete_document(name, unlocked_session="s1")
+    assert env.store.sources() == ["paper.txt"]
+
+
+def test_upload_size_and_type_limits(demo):
+    env = demo(**UPLOADS, demo_max_upload_mb=1)
+    with pytest.raises(DocumentTooLargeError, match="1 MB"):
+        upload(env.app, content=b"x" * (1024 * 1024 + 1))
+    with pytest.raises(UnsupportedDocumentTypeError):
+        upload(env.app, "new.exe")
+    assert env.store.sources() == ["paper.txt"]
+    # The stricter of the demo and the general limit applies.
+    assert Settings(demo_mode=True).upload_limit_mb == 5
+    assert Settings(demo_mode=True, max_upload_mb=2).upload_limit_mb == 2
+    assert Settings().upload_limit_mb == 20
+
+
+def test_upload_count_cap_ignores_preloaded_documents(demo):
+    env = demo(**UPLOADS, demo_max_uploaded_documents=2)
+    upload(env.app, "a.txt")
+    upload(env.app, "b.txt", session="s2")
+    with pytest.raises(UsageLimitError, match="limit of 2 uploaded documents"):
+        upload(env.app, "c.txt")
+    upload(env.app, "a.txt")
+    env.app.delete_document("a.txt", unlocked_session="s2")
+    upload(env.app, "c.txt")
+    assert env.store.sources() == ["b.txt", "c.txt", "paper.txt"]
+
+
+def test_simultaneous_uploads_cannot_pass_the_count_cap(demo, monkeypatch):
+    env = demo(**UPLOADS, demo_max_uploaded_documents=1, max_concurrent_requests=9)
+    original = env.store.add
+    monkeypatch.setattr(env.store, "add", lambda *args: (time.sleep(0.05), original(*args)))
+    refused = []
+
+    def attempt(name):
+        try:
+            upload(env.app, name)
+        except UsageLimitError as error:
+            refused.append(error)
+
+    threads = [threading.Thread(target=attempt, args=(f"{i}.txt",)) for i in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(10)
+    assert len(refused) == 3
+    assert len(env.store.sources()) == 2
+
+
+def test_usage_limits_still_apply_with_uploads(demo):
+    env = demo(**UPLOADS, max_requests_per_session=2, max_summaries_per_day=0)
+    with pytest.raises(UsageLimitError, match="under 1000 characters"):
+        ask(env.app, question="x" * 1001)
+    # An upload counts as one request, because it spends embedding calls.
+    upload(env.app)
+    assert ask(env.app, question="Summarize the document")["answer"] == SUMMARY_LIMIT
+    with pytest.raises(UsageLimitError, match="2 questions per visit"):
+        upload(env.app, "other.txt")
+    with pytest.raises(UsageLimitError, match="2 questions per visit"):
+        ask(env.app)
+
+    env = demo(**UPLOADS, max_requests_per_day=0)
+    with pytest.raises(UsageLimitError) as error:
+        upload(env.app)
+    assert str(error.value) == DAILY_LIMIT
 
 
 # --- isolation ---
@@ -296,6 +443,8 @@ LIMITS = {
     "MAX_QUESTION_CHARS": 1000,
 }
 
+DEMO_SETTINGS = ("ALLOW_UPLOADS", "MAX_UPLOAD_MB", "MAX_UPLOADED_DOCUMENTS", "SEED_DOCUMENTS")
+
 
 @pytest.fixture
 def clean_env(monkeypatch, tmp_path):
@@ -303,6 +452,7 @@ def clean_env(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     names = [name for name in os.environ if name.startswith("DOC_AGENT_")]
     names += [f"DOC_AGENT_{name}" for name in (*LIMITS, "DEMO_MODE", "APP_PASSWORD", "MODE")]
+    names += [f"DOC_AGENT_DEMO_{name}" for name in DEMO_SETTINGS]
     names += ["GEMINI_API_KEY", "ANTHROPIC_API_KEY", "SUPABASE_URL", "SUPABASE_API_KEY"]
     for name in names:
         monkeypatch.setenv(name, "")
@@ -321,8 +471,28 @@ def test_demo_settings_defaults_overrides_and_documentation(clean_env):
         assert getattr(settings, name.lower()) == default
         assert f"DOC_AGENT_{name}={default}\n" in example
         clean_env.setenv(f"DOC_AGENT_{name}", "7")
+    assert settings.demo_allow_uploads is False
+    assert settings.demo_max_upload_mb == settings.demo_max_uploaded_documents == 5
+    assert settings.demo_seed_documents == ("2611.13436v1.pdf",)
+    for line in (
+        "DOC_AGENT_DEMO_ALLOW_UPLOADS=false",
+        "DOC_AGENT_DEMO_MAX_UPLOAD_MB=5",
+        "DOC_AGENT_DEMO_MAX_UPLOADED_DOCUMENTS=5",
+        "DOC_AGENT_DEMO_SEED_DOCUMENTS=2611.13436v1.pdf",
+    ):
+        assert f"{line}\n" in example
+    clean_env.setenv("DOC_AGENT_DEMO_ALLOW_UPLOADS", "true")
+    clean_env.setenv("DOC_AGENT_DEMO_SEED_DOCUMENTS", "Báo cáo, 2026.pdf; b.txt;")
+    settings = load_settings()
+    assert settings.demo_seed_documents == ("Báo cáo, 2026.pdf", "b.txt")
+    # Uploads need demo mode and a password as well.
+    assert not settings.demo_uploads_enabled and not settings.demo_uploads_need_password
+
     clean_env.setenv("DOC_AGENT_DEMO_MODE", "True")
+    assert load_settings().demo_uploads_need_password
+    assert not load_settings().demo_uploads_enabled
     clean_env.setenv("DOC_AGENT_APP_PASSWORD", "hidden-word")
+    assert load_settings().demo_uploads_enabled
     settings = load_settings()
     assert settings.demo_mode is True
     assert all(getattr(settings, name.lower()) == 7 for name in LIMITS)
@@ -412,7 +582,7 @@ def test_empty_demo_shows_not_ready_and_disables_chat(demo_env):
 
 
 def test_unexpected_startup_failure_is_hidden_from_visitors(demo_env):
-    def fail():
+    def fail(**kwargs):
         raise RuntimeError("internal detail")
 
     demo_env.setattr(ui_app, "create_client", fail)
@@ -436,6 +606,44 @@ def test_password_gate(demo_env):
     at.text_input[0].set_value("mật khẩu")
     at.button[0].click().run()
     assert at.chat_input and not at.text_input and not at.exception
+    app.close()
+
+
+def test_ui_warns_when_uploads_are_requested_without_a_password(demo_env):
+    demo_env.setenv("DOC_AGENT_DEMO_ALLOW_UPLOADS", "true")
+    app = app_service.shared_app(load_settings())
+    at = app_test().run()
+    assert DEMO_UPLOADS_NEED_PASSWORD in [item.value for item in at.warning]
+    assert DEMO_READ_ONLY in [item.value for item in at.caption]
+    assert not at.get("file_uploader")
+    app.close()
+
+
+def test_ui_uploads_and_deletes_after_the_password(demo_env):
+    demo_env.setenv("DOC_AGENT_DEMO_ALLOW_UPLOADS", "true")
+    demo_env.setenv("DOC_AGENT_APP_PASSWORD", "a-password")
+    demo_env.setenv("DOC_AGENT_DEMO_SEED_DOCUMENTS", "paper.txt")
+    app = app_service.shared_app(load_settings())
+    store = app._services.store
+    store.add("paper.txt", ["Scrum organizes work into sprints."])
+    at = app_test().run()
+    assert not at.get("file_uploader")
+
+    at.text_input[0].set_value("a-password")
+    at.button[0].click().run()
+    assert at.get("file_uploader")
+    # The sample document has no delete button.
+    assert "Delete" not in [button.label for button in at.button]
+
+    if not hasattr(at, "file_uploader"):
+        pytest.skip("this Streamlit version cannot test file uploads")
+    at.file_uploader[0].set_value([("new.txt", b"Kanban limits work.", "text/plain")])
+    next(b for b in at.button if b.label == "Upload selected files").click().run()
+    assert not at.exception and not at.error
+    assert store.sources() == ["new.txt", "paper.txt"]
+    next(b for b in at.button if b.label == "Delete").click().run()
+    assert not at.exception
+    assert store.sources() == ["paper.txt"]
     app.close()
 
 
@@ -508,6 +716,8 @@ def test_secrets_example_is_valid_and_offers_no_claude(clean_env):
     settings = load_settings()
     assert settings.demo_mode is True
     assert settings.vector_store == "supabase"
+    assert settings.demo_allow_uploads is False
+    assert '# DOC_AGENT_DEMO_ALLOW_UPLOADS = "true"' in text
 
 
 # --- seeding ---
@@ -547,6 +757,16 @@ def test_seed_refuses_unsafe_settings(seed, clean_env, capsys, environment, mess
     assert seed.main([str(seed.document)]) == 1
     assert message in capsys.readouterr().err
     assert seed.store.sources() == []
+
+
+def test_seed_warns_about_documents_missing_from_the_protected_list(seed, clean_env, capsys):
+    assert seed.main([str(seed.document)]) == 0
+    line = 'DOC_AGENT_DEMO_SEED_DOCUMENTS = "2611.13436v1.pdf;Báo cáo.txt"'
+    assert line in capsys.readouterr().out
+    clean_env.setenv("DOC_AGENT_DEMO_SEED_DOCUMENTS", "2611.13436v1.pdf;Báo cáo.txt")
+    assert seed.main([str(seed.document)]) == 0
+    assert "WARNING" not in capsys.readouterr().out
+    assert seed.module.DEFAULT_FILE.name in Settings().demo_seed_documents
 
 
 def test_seed_reports_missing_and_clashing_files(seed, capsys, tmp_path):

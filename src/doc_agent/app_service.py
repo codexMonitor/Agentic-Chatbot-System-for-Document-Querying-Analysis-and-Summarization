@@ -1,3 +1,4 @@
+import logging
 import threading
 import time
 from dataclasses import replace
@@ -31,13 +32,20 @@ from doc_agent.services.ingestion import LOADERS, ingest_file, unsupported_type_
 from doc_agent.services.pricing import attach_costs
 from doc_agent.services.usage import SUMMARY_COUNTS, UsageTracker, add_summary_counts
 
+logger = logging.getLogger(__name__)
+
 DEMO_READ_ONLY = "Uploading and deleting documents is turned off in this public demo."
+DEMO_UPLOADS_NEED_PASSWORD = (
+    "DOC_AGENT_DEMO_ALLOW_UPLOADS is ignored because DOC_AGENT_APP_PASSWORD is not set: "
+    "uploads stay turned off."
+)
+DEMO_SEED_PROTECTED = "The sample documents cannot be replaced or deleted."
 DEMO_NOT_READY = "The demo is not ready yet: its sample documents have not been loaded."
 DEMO_SESSION_ONLY = (
     "The public demo shows each visitor only their own conversations. "
     "Please start a new conversation."
 )
-# The demo's documents never change while it runs, so a page view need not query the store.
+# Saves a store query per page view; uploads and deletions reset it.
 _DEMO_DOCUMENTS_TTL_S = 60.0
 
 
@@ -68,7 +76,11 @@ class DocAgentApp:
         if settings.demo_mode and services.limiter is None:
             raise ValueError("demo mode needs services built with a usage limiter")
         self._limiter = services.limiter if settings.demo_mode else None
+        if settings.demo_uploads_need_password:
+            logger.warning(DEMO_UPLOADS_NEED_PASSWORD)
         self._demo_lock = threading.Lock()
+        # Held for a whole upload or deletion, so that simultaneous uploads cannot pass the cap.
+        self._demo_change_lock = threading.Lock()
         self._thread_owners: dict[str, str] = {}
         self._demo_documents: list[str] = []
         self._demo_documents_until = 0.0
@@ -93,12 +105,41 @@ class DocAgentApp:
     @property
     def max_upload_bytes(self) -> int:
         """Return the maximum accepted upload size in bytes."""
-        return self._settings.max_upload_mb * 1024 * 1024
+        return self._settings.upload_limit_mb * 1024 * 1024
 
-    def upload_document(self, filename: str, content: bytes) -> dict[str, str | int]:
-        """Validate, chunk and store an uploaded document."""
-        if self._settings.demo_mode:
+    def _check_demo_change(self, unlocked_session: str | None) -> None:
+        if not (self._settings.demo_uploads_enabled and unlocked_session):
             raise DemoModeError(DEMO_READ_ONLY)
+
+    def _check_demo_document(self, source: str) -> None:
+        if self._settings.is_seed_document(source):
+            raise DemoModeError(DEMO_SEED_PROTECTED)
+
+    def _check_demo_upload_count(self, source: str) -> None:
+        """Refuse a new document once the cap is reached; replacing an uploaded one is allowed."""
+        uploaded = [
+            name
+            for name in self._services.store.sources()
+            if not self._settings.is_seed_document(name)
+        ]
+        limit = self._settings.demo_max_uploaded_documents
+        if source not in uploaded and len(uploaded) >= limit:
+            raise UsageLimitError(
+                f"The demo already holds its limit of {limit} uploaded documents. "
+                "Delete one of them first."
+            )
+
+    def upload_document(
+        self, filename: str, content: bytes, unlocked_session: str | None = None
+    ) -> dict[str, str | int]:
+        """Validate, chunk and store an uploaded document.
+
+        Demo mode requires `unlocked_session`, the session of a visitor who entered the password,
+        and counts each upload as one request against the usage limits.
+        """
+        demo = self._settings.demo_mode
+        if demo:
+            self._check_demo_change(unlocked_session)
         source = Path(filename.replace("\\", "/")).name
         if not source or source in {".", ".."}:
             raise ValueError("a filename is required")
@@ -107,9 +148,20 @@ class DocAgentApp:
             raise UnsupportedDocumentTypeError(unsupported_type_message(suffix))
         if len(content) > self.max_upload_bytes:
             raise DocumentTooLargeError(
-                f"file exceeds the {self._settings.max_upload_mb} MB upload limit"
+                f"file exceeds the {self._settings.upload_limit_mb} MB upload limit"
             )
+        if not demo:
+            return self._ingest_upload(source, content)
+        self._check_demo_document(source)
+        with self._demo_change_lock:
+            self._check_demo_upload_count(source)
+            with self._limiter.request(unlocked_session):
+                try:
+                    return self._ingest_upload(source, content)
+                finally:
+                    self._forget_demo_documents()
 
+    def _ingest_upload(self, source: str, content: bytes) -> dict[str, str | int]:
         with TemporaryDirectory() as directory:
             path = Path(directory) / source
             path.write_bytes(content)
@@ -119,7 +171,7 @@ class DocAgentApp:
                 self._settings.summarize_chunk_size or self._settings.chunk_size,
                 self._settings.chunk_overlap,
                 source=source,
-                max_upload_mb=self._settings.max_upload_mb,
+                max_upload_mb=self._settings.upload_limit_mb,
                 max_table_rows=self._settings.max_table_rows,
                 max_table_cells=self._settings.max_table_cells,
                 include_hidden_sheets=self._settings.include_hidden_sheets,
@@ -136,11 +188,24 @@ class DocAgentApp:
                 self._demo_documents_until = time.monotonic() + _DEMO_DOCUMENTS_TTL_S
             return list(self._demo_documents)
 
-    def delete_document(self, source: str) -> int:
-        """Remove a source and return the number of deleted chunks."""
-        if self._settings.demo_mode:
-            raise DemoModeError(DEMO_READ_ONLY)
-        return self._services.store.delete(source)
+    def _forget_demo_documents(self) -> None:
+        with self._demo_lock:
+            self._demo_documents = []
+
+    def delete_document(self, source: str, unlocked_session: str | None = None) -> int:
+        """Remove a source and return the number of deleted chunks.
+
+        Demo mode requires `unlocked_session` and never deletes a pre-loaded document.
+        """
+        if not self._settings.demo_mode:
+            return self._services.store.delete(source)
+        self._check_demo_change(unlocked_session)
+        self._check_demo_document(source)
+        with self._demo_change_lock:
+            try:
+                return self._services.store.delete(source)
+            finally:
+                self._forget_demo_documents()
 
     def list_providers(self) -> list[dict[str, str]]:
         """Return configured chat provider choices without exposing credentials."""
