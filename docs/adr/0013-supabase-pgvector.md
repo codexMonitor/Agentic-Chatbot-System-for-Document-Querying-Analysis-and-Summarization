@@ -14,5 +14,6 @@ per collection and refuse mismatches. Use exact search with full-precision 3072-
 
 ## Consequences
 The human runs the SQL setup. Secret keys bypass RLS, so this local single-user application must
-not be publicly exposed. Exact search trades speed for recall at larger scales. Changing embedding
+not be publicly exposed (for the one exception, see
+[ADR-0021](0021-read-only-public-demo.md)). Exact search trades speed for recall at larger scales. Changing embedding
 models requires clearing the collection and re-ingesting; chat-model changes do not.

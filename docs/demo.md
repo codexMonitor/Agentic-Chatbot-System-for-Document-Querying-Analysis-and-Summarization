@@ -10,7 +10,24 @@
 - [ ] Start a new conversation, then reopen the earlier conversation from the sidebar.
 - [ ] Confirm the earlier messages are restored; delete a conversation and verify it disappears.
 
+## Public demo checklist
+
+For the hosted read-only demo ([setup](../README.md#hosting)). Nothing can be uploaded, so present
+the preloaded paper. Do this from a phone as well as a computer.
+
+- [ ] The banner is at the top. **If it is missing, demo mode is off: take the app down.**
+- [ ] The sidebar lists only the sample documents, with no upload or delete controls.
+- [ ] The model selector offers Gemini only.
+- [ ] A question gets an answer with sources.
+- [ ] Open the app in a private window. It shows no conversations from the first window.
+- [ ] In the first window, start a new conversation and reopen the earlier one.
+- [ ] A summary works. Each one uses part of the daily allowance, so try only one.
+
+Open the app a few minutes before presenting: it sleeps after 12 hours without visitors.
+
 ## Five-minute demo script
+
+For a local run, where documents can be uploaded.
 
 1. **0:00–0:45 — Start.** Open the local app.
 2. **0:45–1:30 — Upload.** Upload a document with a filename containing spaces or Vietnamese characters. Show it in the document list.

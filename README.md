@@ -88,14 +88,113 @@ The complete settings and placeholder values are in [.env.example](.env.example)
 | `SUPABASE_URL`, `SUPABASE_API_KEY` | Supabase project URL and server-side secret key when using Supabase. |
 | `DOC_AGENT_LLM_MAX_RETRIES`, `DOC_AGENT_SUMMARIZE_WORKERS` | Control provider retries and summary concurrency. |
 | `LANGSMITH_TRACING`, `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT` | Optional tracing; off by default. |
+| `DOC_AGENT_DEMO_MODE` | Read-only public demo; off by default. See [Hosting](#hosting). |
+| `DOC_AGENT_MAX_REQUESTS_PER_SESSION`, `DOC_AGENT_MAX_REQUESTS_PER_DAY`, `DOC_AGENT_MAX_SUMMARIES_PER_DAY`, `DOC_AGENT_MAX_CONCURRENT_REQUESTS`, `DOC_AGENT_MAX_QUESTION_CHARS` | Demo usage limits: 30, 300, 5, 2 and 1000. No effect outside demo mode. |
+| `DOC_AGENT_APP_PASSWORD` | Optional UI password; empty leaves the UI open. |
 
 For Supabase, execute the entire [SQL setup](docs/supabase.sql), then set
 `DOC_AGENT_VECTOR_STORE=supabase`, `SUPABASE_URL`, and the server-side secret `SUPABASE_API_KEY`.
 Never expose that key to the browser. The SQL uses 3072-dimensional vectors matching
 `gemini-embedding-001`; see [ADR-0013](docs/adr/0013-supabase-pgvector.md) for security and
-re-indexing details. The application has no multi-user authentication or isolation.
+re-indexing details. The application has no user accounts. Outside demo mode, everyone who can open it
+shares the same documents and conversations.
 Changing the embedding provider or model requires re-ingesting into a compatible store; do not
 mix existing vectors with the new model.
+
+## Hosting
+
+This publishes a read-only demo on Streamlit Community Cloud: visitors ask about documents you loaded
+beforehand. [ADR-0021](docs/adr/0021-read-only-public-demo.md) explains the design and its risks.
+
+### Try it locally first
+
+This uses fake providers, so it needs no keys. Run it in a **new** PowerShell window, in a folder
+without a `.env` file so that your real settings are not loaded:
+
+```powershell
+$repo = "D:\GitHub\Agentic-Chatbot-System-for-Document-Querying-Analysis-and-Summarization"
+$work = "$env:TEMP\doc-agent-demo"
+New-Item -ItemType Directory -Force $work | Out-Null
+Set-Location $work
+Remove-Item Env:GEMINI_API_KEY, Env:ANTHROPIC_API_KEY -ErrorAction SilentlyContinue
+$env:LANGSMITH_TRACING = "false"
+$env:DOC_AGENT_LLM_PROVIDER = "fake"
+$env:DOC_AGENT_EMBEDDING_PROVIDER = "fake"
+$env:DOC_AGENT_VECTOR_STORE = "chroma"
+$env:DOC_AGENT_PERSIST_DIR = "$work\data"
+$env:DOC_AGENT_MAX_REQUESTS_PER_SESSION = "5"
+$env:DOC_AGENT_MAX_SUMMARIES_PER_DAY = "1"
+& "$repo\.venv\Scripts\python.exe" "$repo\scripts\seed_demo.py"
+$env:DOC_AGENT_DEMO_MODE = "true"
+& "$repo\.venv\Scripts\streamlit.exe" run "$repo\streamlit_app.py" --server.address localhost
+```
+
+The model selector must show `fake / default`. Ask for a summary twice to see the summary limit, and
+a sixth question to see the session limit. Close the window afterwards to discard the settings.
+
+### 1. Prepare the accounts
+
+1. **Supabase:** create a new project used only for this demo. Its secret key gives full access, so
+   never use a project that holds other data. In the SQL editor, run all of
+   [docs/supabase.sql](docs/supabase.sql). Copy the project URL and a server-side secret key.
+2. **Gemini:** create an API key used only for this demo. Set a spending limit or budget alert on
+   every key that has billing enabled; a project without billing cannot be charged.
+3. **Anthropic:** do nothing. `ANTHROPIC_API_KEY` must **not** be added to the host, so Claude is not
+   offered.
+
+### 2. Load the documents from your computer
+
+Run this in a new PowerShell window at the repository root, with the environment activated. It makes
+real Gemini embedding calls. `Read-Host` keeps the keys out of the command history.
+
+```powershell
+$env:SUPABASE_URL = Read-Host "Demo Supabase URL"
+$env:SUPABASE_API_KEY = Read-Host "Demo Supabase secret key"
+$env:GEMINI_API_KEY = Read-Host "Demo Gemini key"
+$env:DOC_AGENT_VECTOR_STORE = "supabase"
+$env:DOC_AGENT_EMBEDDING_PROVIDER = "gemini"
+$env:DOC_AGENT_EMBEDDING_MODEL = "gemini-embedding-001"
+$env:DOC_AGENT_DEMO_MODE = "false"
+python scripts\seed_demo.py
+```
+
+By default this loads only `eval\docs\2611.13436v1.pdf`; pass other files or folders as arguments.
+Load public documents only, because every visitor can read them. Check the list of documents it
+prints at the end. Running it again replaces earlier copies.
+
+### 3. Create the app
+
+You need admin permission on the GitHub repository, and the code must be pushed.
+
+1. On [share.streamlit.io](https://share.streamlit.io), choose **Create app** and then the option for
+   an app you already have.
+2. Enter the repository, the branch `main`, and the file path `streamlit_app.py`.
+3. Open **Advanced settings** and select Python **3.12**.
+4. Copy [.streamlit/secrets.toml.example](.streamlit/secrets.toml.example) into **Secrets**, replace
+   the placeholders, and keep `DOC_AGENT_DEMO_MODE = "true"`. Save and deploy.
+
+The host installs [requirements.txt](requirements.txt), which omits packages that the demo does not
+use, such as Chroma.
+
+### 4. Check it
+
+Go through the [public demo checklist](docs/demo.md#public-demo-checklist) on a phone before sharing
+the link. An app from a public repository is public by default.
+
+### Good to know
+
+- The app sleeps after 12 hours without visitors; anyone can wake it.
+- Documents stay in Supabase. Conversations and the daily counts are lost whenever the app restarts.
+- Supabase can pause an unused free project. The demo then shows an error until you resume it.
+- The limits count questions. One question can take several LLM calls, and one summary 80 or more.
+- Setting `DOC_AGENT_MAX_REQUESTS_PER_DAY = "0"` in Secrets stops all questions at once.
+
+### Take it down or replace the keys
+
+- **Take it down:** delete the app from its menu on share.streamlit.io, delete the demo's Gemini key,
+  then delete the Supabase demo project.
+- **Replace a key:** create the new key, put it in the app's Secrets, reboot the app, check that it
+  answers, then delete the old key. If a key has leaked, delete the old one first.
 
 ## Tests
 
