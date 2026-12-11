@@ -4,6 +4,7 @@ from typing import Any
 
 from doc_agent.services.base import Chunk, Embedder
 from doc_agent.services.errors import IndexMismatchError
+from doc_agent.services.uploads import upload_stage
 
 _TOKEN_RE = re.compile(r"\w+")
 _STOPWORDS = frozenset(
@@ -85,6 +86,9 @@ class ChromaVectorStore:
 
     def add(self, source: str, chunks: list[str]) -> None:
         """Replace a source's records and persist embeddings for its chunks."""
+        # Embed first, so that a provider failure leaves the previous chunks in place.
+        embeddings = self._embedder.embed(chunks) if chunks else []
+        upload_stage("store")
         # Re-adding a source replaces its previous chunks.
         self._collection.delete(where={"source": source})
         if not chunks:
@@ -92,7 +96,7 @@ class ChromaVectorStore:
         self._collection.add(
             ids=[f"{source}#{position}" for position in range(len(chunks))],
             documents=chunks,
-            embeddings=self._embedder.embed(chunks),
+            embeddings=embeddings,
             metadatas=[{"source": source, "position": position} for position in range(len(chunks))],
         )
 
@@ -177,6 +181,7 @@ class SupabaseVectorStore:
         embeddings = self._embedder.embed(chunks) if chunks else []
         if len(embeddings) != len(chunks):
             raise ValueError("The embedder returned a different number of vectors than chunks.")
+        upload_stage("store")
         rows = [
             {"text": text, "embedding": embedding}
             for text, embedding in zip(chunks, embeddings, strict=True)

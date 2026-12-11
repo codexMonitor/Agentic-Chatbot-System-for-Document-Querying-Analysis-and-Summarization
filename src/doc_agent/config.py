@@ -63,6 +63,8 @@ class Settings:
     demo_allow_uploads: bool = False
     demo_max_upload_mb: int = 5
     demo_max_uploaded_documents: int = 5
+    # Time allowed for one demo upload, instead of the shorter limit for questions.
+    demo_upload_timeout_seconds: float = 240.0
     # The documents loaded by scripts/seed_demo.py. Visitors can never replace or delete these.
     demo_seed_documents: tuple[str, ...] = ("2611.13436v1.pdf",)
     # The notice shown to every demo visitor.
@@ -151,6 +153,12 @@ def load_settings() -> Settings:
         raise ValueError("DOC_AGENT_MIN_CHUNK_CHARS must not be negative")
     if not 0 < summarize_sample_ratio <= 1:
         raise ValueError("DOC_AGENT_SUMMARIZE_SAMPLE_RATIO must be greater than 0 and at most 1")
+    demo_upload_timeout_seconds = float(
+        env.get("DOC_AGENT_DEMO_UPLOAD_TIMEOUT_SECONDS", "").strip()
+        or defaults.demo_upload_timeout_seconds
+    )
+    if not math.isfinite(demo_upload_timeout_seconds) or demo_upload_timeout_seconds <= 0:
+        raise ValueError("DOC_AGENT_DEMO_UPLOAD_TIMEOUT_SECONDS must be finite and positive")
     skip_references = _parse_boolean(
         "DOC_AGENT_SUMMARIZE_SKIP_REFERENCES",
         env.get("DOC_AGENT_SUMMARIZE_SKIP_REFERENCES", str(defaults.summarize_skip_references)),
@@ -219,6 +227,7 @@ def load_settings() -> Settings:
         demo_max_uploaded_documents=_parse_limit(
             "DOC_AGENT_DEMO_MAX_UPLOADED_DOCUMENTS", defaults.demo_max_uploaded_documents, 0
         ),
+        demo_upload_timeout_seconds=demo_upload_timeout_seconds,
         demo_seed_documents=_parse_names(
             "DOC_AGENT_DEMO_SEED_DOCUMENTS", defaults.demo_seed_documents
         ),

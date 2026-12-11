@@ -92,6 +92,7 @@ The complete settings and placeholder values are in [.env.example](.env.example)
 | `DOC_AGENT_MAX_REQUESTS_PER_SESSION`, `DOC_AGENT_MAX_REQUESTS_PER_DAY`, `DOC_AGENT_MAX_SUMMARIES_PER_DAY`, `DOC_AGENT_MAX_CONCURRENT_REQUESTS`, `DOC_AGENT_MAX_QUESTION_CHARS` | Demo usage limits: 30, 300, 5, 2 and 1000. No effect outside demo mode. |
 | `DOC_AGENT_DEMO_ALLOW_UPLOADS` | Lets demo visitors who enter the password upload documents; off by default, and ignored without `DOC_AGENT_APP_PASSWORD`. |
 | `DOC_AGENT_DEMO_MAX_UPLOAD_MB`, `DOC_AGENT_DEMO_MAX_UPLOADED_DOCUMENTS` | Demo upload limits: 5 MB per file and 5 uploaded documents. |
+| `DOC_AGENT_DEMO_UPLOAD_TIMEOUT_SECONDS` | Time allowed for one demo upload, including waits for rate limits: 240 seconds. |
 | `DOC_AGENT_DEMO_SEED_DOCUMENTS` | Pre-loaded demo documents that visitors cannot replace or delete, separated by semicolons; default `2611.13436v1.pdf`. |
 | `DOC_AGENT_DEMO_BANNER_TEXT` | Rewords the one-line notice shown to demo visitors; empty uses the default. |
 | `DOC_AGENT_APP_PASSWORD` | Optional UI password; empty leaves the UI open. |
@@ -210,6 +211,25 @@ uploads make each summary use more LLM calls; consider lowering `DOC_AGENT_MAX_S
 To turn uploads off, set `DOC_AGENT_DEMO_ALLOW_UPLOADS = "false"` and reboot. Deleting the line is
 not enough until the app restarts. Keep the password if you want the demo to stay private. Documents
 already uploaded stay in Supabase and remain visible, so delete them in the app first.
+
+### If an upload fails
+
+The page shows the reason. For details, open the app as its owner, choose **Manage app** in the
+lower-right corner, and look in the log for a line starting with `upload failed`:
+
+```text
+doc_agent.services.uploads: upload failed: error=LLMError cause=ClientError stage=embed file="paper.pdf" bytes=2215244 chunks=88
+```
+
+`error` and `cause` are exception types. The line never contains file content, keys or addresses.
+`stage` shows where the upload stopped:
+
+| Stage | What to check |
+|---|---|
+| `read` | The file itself, or a limit that refused it. `error=ModuleNotFoundError` means that a package is missing from [requirements.txt](requirements.txt). |
+| `chunk` | The file has no text, for example because it is a scan. |
+| `embed` | The Gemini key and its quota. `error=RequestDeadlineExceeded` means the upload took longer than `DOC_AGENT_DEMO_UPLOAD_TIMEOUT_SECONDS`. |
+| `store` | Whether the Supabase project is paused, and its URL and key. |
 
 ### Good to know
 

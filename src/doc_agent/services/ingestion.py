@@ -16,6 +16,7 @@ from doc_agent.config import (
     DEFAULT_MAX_UPLOAD_MB,
 )
 from doc_agent.services.base import VectorStore
+from doc_agent.services.uploads import upload_stage
 
 MACRO_SUFFIXES = {".xlsm", ".xlsb", ".xltm", ".xlam"}
 _CITATION_PREFIX = "Citation: "
@@ -154,11 +155,12 @@ def unsupported_type_message(suffix: str) -> str:
     """Return the user-facing explanation for an unsupported document extension."""
     suffix = suffix.lower()
     if suffix == ".xls":
-        return "legacy Excel .xls files are not supported; save the file as .xlsx"
-    if suffix in MACRO_SUFFIXES:
-        return "macro-enabled Excel files are not supported; remove the macros and save as .xlsx"
-    supported = ", ".join(sorted(LOADERS))
-    return f"unsupported file type '{suffix}' (supported: {supported})"
+        reason = "legacy Excel .xls files are not supported; save the file as .xlsx"
+    elif suffix in MACRO_SUFFIXES:
+        reason = "macro-enabled Excel files are not supported; remove the macros and save as .xlsx"
+    else:
+        reason = f"unsupported file type '{suffix}'"
+    return f"{reason} (supported: {', '.join(sorted(LOADERS))})"
 
 
 def _validate_file(path: Path, max_upload_mb: int) -> Callable[[Path], str]:
@@ -438,6 +440,7 @@ def load_file_chunks(
         raise ValueError("max_table_rows and max_table_cells must be positive")
     if chunk_size <= 0 or not 0 <= overlap < chunk_size:
         raise ValueError("require chunk_size > 0 and 0 <= overlap < chunk_size")
+    upload_stage("read")
     loader = _validate_file(path, max_upload_mb)
     suffix = path.suffix.lower()
     if suffix == ".csv":
@@ -451,7 +454,9 @@ def load_file_chunks(
             max_table_cells,
         )
     else:
-        chunks = split_text(loader(path), chunk_size, overlap)
+        text = loader(path)
+        upload_stage("chunk")
+        chunks = split_text(text, chunk_size, overlap)
     if not chunks:
         raise ValueError(f"no extractable text in {path.name} (scanned documents need OCR)")
     return chunks
@@ -479,5 +484,6 @@ def ingest_file(
         max_table_cells=max_table_cells,
         include_hidden_sheets=include_hidden_sheets,
     )
+    upload_stage("embed", len(chunks))
     store.add(source or path.name, chunks)  # the store assigns positions
     return len(chunks)

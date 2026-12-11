@@ -26,6 +26,7 @@ from doc_agent.services.errors import (
     DemoModeError,
     LLMError,
     UIClientError,
+    UploadError,
     UsageLimitError,
     mask_secrets,
 )
@@ -206,7 +207,13 @@ class InProcessClient:
     def _call(self, operation: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
         try:
             return operation(*args, **kwargs)
-        except (ValueError, ProviderRequestError, DemoModeError, UsageLimitError) as error:
+        except (
+            ValueError,
+            ProviderRequestError,
+            DemoModeError,
+            UsageLimitError,
+            UploadError,
+        ) as error:
             raise UIClientError(str(error)) from error
         except Exception as error:
             if self._session_id is None:
@@ -516,7 +523,10 @@ def main(client: Client | None = None) -> None:
                 for file in uploaded or []:
                     content = file.getvalue()
                     try:
-                        client.upload_document(file.name, content)
+                        with st.spinner(
+                            f"Reading and indexing {file.name}... This can take a few minutes."
+                        ):
+                            client.upload_document(file.name, content)
                     except UIClientError as error:
                         st.error(f"Could not upload {file.name}: {error}")
                     else:
