@@ -29,6 +29,12 @@ For the hosted demo ([setup](../README.md#hosting)). Uploads are off unless you
 - [ ] A question gets an answer with sources.
 - [ ] Open the app in a private window. It shows no conversations from the first window.
 - [ ] In the first window, start a new conversation and reopen the earlier one.
+- [ ] **LangSmith tracing is off** (`LANGSMITH_TRACING = "false"` in Secrets) before the URL is shared.
+  While it is on, questions, retrieved passages and the text of uploaded documents are sent to
+  LangSmith, and API keys are the only thing masked. If you are the only user and
+  [turned it on](../README.md#optional-trace-with-langsmith) (`LANGSMITH_TRACING = "true"`,
+  `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT = "doc-agent"`, plus `LANGSMITH_ENDPOINT` if your account
+  needs one), a question appears in the `doc-agent` project.
 - [ ] A summary works. Each one uses part of the daily allowance, so try only one.
 
 Open the app a few minutes before presenting: it sleeps after 12 hours without visitors.

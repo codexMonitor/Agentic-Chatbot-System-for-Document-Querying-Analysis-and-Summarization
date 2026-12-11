@@ -197,3 +197,15 @@ def test_turning_demo_mode_on_applies_to_an_open_page(host):
     at.run()
     at.chat_input[0].set_value("What is Scrum?").run()
     assert "limit of questions for today" in at.warning[0].value
+
+
+@pytest.mark.parametrize("host", ["secrets"], indirect=True)
+def test_langsmith_secrets_reach_the_environment(host):
+    """Streamlit itself exports them: the entry file copies only the tracing switch."""
+    names = ("LANGSMITH_PROJECT", "LANGSMITH_ENDPOINT", "LANGSMITH_API_KEY")
+    for name in names:
+        os.environ.pop(name, None)
+    host.configure(None, **{name: f"test-{name}" for name in names})
+    host.open_page()
+    assert [os.environ.get(name) for name in names] == [f"test-{name}" for name in names]
+    assert os.environ["LANGSMITH_TRACING"] == "false"

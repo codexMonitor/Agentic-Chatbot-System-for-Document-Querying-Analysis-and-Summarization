@@ -244,6 +244,28 @@ Leave the embedding settings and `GEMINI_API_KEY` in place either way; the docum
 loaded again. With Gemini, also set `DOC_AGENT_DEMO_BANNER_TEXT`, because the default notice names
 Anthropic.
 
+### Optional: trace with LangSmith
+
+Use this only while you are the only user. **While tracing is on, questions, retrieved passages and
+the text of uploaded documents are sent to LangSmith. API keys are the only thing masked.** The notice
+on the page does not mention LangSmith, so turn tracing off again before you share the URL.
+
+1. In **Secrets**, change the existing `LANGSMITH_TRACING` line and add the others below it:
+
+   ```toml
+   LANGSMITH_TRACING = "true"
+   LANGSMITH_API_KEY = "your-langsmith-api-key-here"
+   LANGSMITH_PROJECT = "doc-agent"
+   ```
+
+   Keep the quotes around `"true"`. Have only one `LANGSMITH_TRACING` line: a repeated name makes all
+   the secrets unreadable. If your LangSmith account is in the EU region, also add
+   `LANGSMITH_ENDPOINT = "https://eu.api.smith.langchain.com"`.
+2. Save and reboot the app.
+
+To turn it off, set `LANGSMITH_TRACING = "false"` and reboot. Traces already sent stay in LangSmith
+until you delete them there.
+
 ### If an upload fails
 
 The page shows the reason. For details, open the app as its owner, choose **Manage app** in the

@@ -798,11 +798,15 @@ def test_secrets_example_matches_the_settings(clean_env):
     text = (ROOT / ".streamlit" / "secrets.toml.example").read_text(encoding="utf-8")
     values = tomllib.loads(text)
     module = load_module(ENTRY)
-    # Every setting shown, commented out or not, must exist; every other name must be copied.
+    # Every setting shown, commented out or not, must exist. Names that the entry file does not copy
+    # are LangSmith's, which reads them from the environment, where Streamlit puts every secret.
     documented = (ROOT / ".env.example").read_text(encoding="utf-8")
     for name in re.findall(r"^(?:# )?([A-Z_]+) = ", text, re.MULTILINE):
-        assert f"\n{name}=" in documented
-        assert name.startswith("DOC_AGENT_") or name in module._SECRET_NAMES
+        assert re.search(rf"^(?:# )?{name}=", documented, re.MULTILINE)
+        assert name.startswith(("DOC_AGENT_", "LANGSMITH_")) or name in module._SECRET_NAMES
+    # A second line, even commented out, invites a duplicate that makes the file unreadable.
+    assert len(re.findall(r"^(?:# )?LANGSMITH_TRACING = ", text, re.MULTILINE)) == 1
+    assert values["LANGSMITH_TRACING"] == "false"
     for name, value in values.items():
         clean_env.setenv(name, value)
     settings = load_settings()
