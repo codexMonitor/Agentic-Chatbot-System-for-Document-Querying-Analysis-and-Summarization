@@ -173,6 +173,7 @@ def test_anthropic_uses_messages_api_and_single_retry_layer(monkeypatch):
     assert llm.invoke("Say OK") == "OK"
     assert len(client.messages.calls) == 2
     assert client.messages.calls[-1]["model"] == "test-claude"
+    assert client.messages.calls[-1]["max_tokens"] == 8192
     assert client.messages.calls[-1]["messages"] == [{"role": "user", "content": "Say OK"}]
 
 

@@ -31,7 +31,8 @@ and nothing else.
 - Both runs must use the same commit. Untracked files, such as the first run's results, are ignored.
 - The comparison covers the models as this application calls them, not the models in general.
   Known differences in those calls:
-  - Claude output is capped at 1024 tokens per call; Gemini calls set no cap.
+  - Claude output is capped at 8192 tokens per call (raised from 1024, which would have cut off
+    long analysis answers); Gemini calls set no cap.
   - Claude Haiku 5.5 thinks by default and its thinking counts towards that cap and as output
     tokens. Gemini thinking tokens, if any, are not included in the recorded output tokens.
   - HTTP 529 (Anthropic overloaded) is not in the shared list of retryable errors.

@@ -18,7 +18,7 @@ from doc_agent.services.errors import (
 from doc_agent.services.usage import record_llm_usage
 
 # Output cap per Anthropic call; model thinking counts towards it. Gemini calls set no cap.
-ANTHROPIC_MAX_TOKENS = 1024
+ANTHROPIC_MAX_TOKENS = 8192
 
 _TASK_RE = re.compile(r"### TASK: (\w+)")
 _SUMMARIZE_HINTS = ("summar", "tl;dr", "overview")
