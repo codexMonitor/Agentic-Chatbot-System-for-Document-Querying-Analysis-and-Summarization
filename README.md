@@ -88,8 +88,12 @@ The complete settings and placeholder values are in [.env.example](.env.example)
 | `SUPABASE_URL`, `SUPABASE_API_KEY` | Supabase project URL and server-side secret key when using Supabase. |
 | `DOC_AGENT_LLM_MAX_RETRIES`, `DOC_AGENT_SUMMARIZE_WORKERS` | Control provider retries and summary concurrency. |
 | `LANGSMITH_TRACING`, `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT` | Optional tracing; off by default. |
-| `DOC_AGENT_DEMO_MODE` | Read-only public demo; off by default. See [Hosting](#hosting). |
+| `DOC_AGENT_DEMO_MODE` | Public demo, read-only unless uploads are allowed; off by default. See [Hosting](#hosting). |
 | `DOC_AGENT_MAX_REQUESTS_PER_SESSION`, `DOC_AGENT_MAX_REQUESTS_PER_DAY`, `DOC_AGENT_MAX_SUMMARIES_PER_DAY`, `DOC_AGENT_MAX_CONCURRENT_REQUESTS`, `DOC_AGENT_MAX_QUESTION_CHARS` | Demo usage limits: 30, 300, 5, 2 and 1000. No effect outside demo mode. |
+| `DOC_AGENT_DEMO_ALLOW_UPLOADS` | Lets demo visitors who enter the password upload documents; off by default, and ignored without `DOC_AGENT_APP_PASSWORD`. |
+| `DOC_AGENT_DEMO_MAX_UPLOAD_MB`, `DOC_AGENT_DEMO_MAX_UPLOADED_DOCUMENTS` | Demo upload limits: 5 MB per file and 5 uploaded documents. |
+| `DOC_AGENT_DEMO_SEED_DOCUMENTS` | Pre-loaded demo documents that visitors cannot replace or delete, separated by semicolons; default `2611.13436v1.pdf`. |
+| `DOC_AGENT_DEMO_BANNER_TEXT` | Rewords the one-line notice shown to demo visitors; empty uses the default. |
 | `DOC_AGENT_APP_PASSWORD` | Optional UI password; empty leaves the UI open. |
 
 For Supabase, execute the entire [SQL setup](docs/supabase.sql), then set
@@ -104,7 +108,7 @@ mix existing vectors with the new model.
 ## Hosting
 
 This publishes a read-only demo on Streamlit Community Cloud: visitors ask about documents you loaded
-beforehand. [ADR-0021](docs/adr/0021-read-only-public-demo.md) explains the design and its risks.
+beforehand. You can also [allow uploads](#optional-allow-uploads) behind a password. [ADR-0021](docs/adr/0021-read-only-public-demo.md) explains the design and its risks.
 
 ### Try it locally first
 
@@ -160,7 +164,8 @@ python scripts\seed_demo.py
 
 By default this loads only `eval\docs\2611.13436v1.pdf`; pass other files or folders as arguments.
 Load public documents only, because every visitor can read them. Check the list of documents it
-prints at the end. Running it again replaces earlier copies.
+prints at the end. Running it again replaces earlier copies. If you load other documents, list them
+in `DOC_AGENT_DEMO_SEED_DOCUMENTS`; the script prints the line to use.
 
 ### 3. Create the app
 
@@ -179,7 +184,32 @@ use, such as Chroma.
 ### 4. Check it
 
 Go through the [public demo checklist](docs/demo.md#public-demo-checklist) on a phone before sharing
-the link. An app from a public repository is public by default.
+the link. An app from a public repository is public by default. To see that demo mode is on, check
+that the question box says "Ask a question about the **sample** documents"; otherwise it says "your
+documents".
+
+### Optional: allow uploads
+
+Visitors who enter the password can then upload documents, and delete uploaded ones. Everyone with
+the password can read and delete every uploaded document. The pre-loaded documents stay protected.
+
+1. Add these lines to the app's **Secrets**, keeping `DOC_AGENT_DEMO_MODE = "true"`:
+
+   ```toml
+   DOC_AGENT_APP_PASSWORD = "choose-a-long-password"
+   DOC_AGENT_DEMO_ALLOW_UPLOADS = "true"
+   ```
+
+2. If you loaded anything other than the default paper, also add `DOC_AGENT_DEMO_SEED_DOCUMENTS`.
+   **Documents not listed there can be deleted.**
+3. Save and reboot the app from its menu on share.streamlit.io.
+
+Each upload counts as one question towards the usage limits. A summary covers all documents, so
+uploads make each summary use more LLM calls; consider lowering `DOC_AGENT_MAX_SUMMARIES_PER_DAY`.
+
+To turn uploads off, set `DOC_AGENT_DEMO_ALLOW_UPLOADS = "false"` and reboot. Deleting the line is
+not enough until the app restarts. Keep the password if you want the demo to stay private. Documents
+already uploaded stay in Supabase and remain visible, so delete them in the app first.
 
 ### Good to know
 

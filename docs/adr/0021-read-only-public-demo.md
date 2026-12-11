@@ -42,7 +42,7 @@ that holds nothing except the demo's public documents.
 | A visitor changes the shared documents | Uploads and deletions refused in the facade | None through the app. |
 | The Supabase secret key leaks from the host | Dedicated project with public documents only; key never sent to the browser | The key has full access to that project. Rotate it and seed again. |
 | Instructions hidden in a question or document | Only vetted documents; the model has no tools | Answers can be wrong or off-topic. |
-| Demo mode is left out of the host's secrets | The secrets example sets it; the README says to check for the banner | The app would then accept uploads without limits. |
+| Demo mode is left out of the host's secrets | The secrets example sets it; the README says how to check that demo mode is on | The app would then accept uploads without limits. |
 
 ## Consequences
 
@@ -50,3 +50,33 @@ Visitors cannot try their own documents; a local run can. Deciding that a questi
 takes one or two LLM calls (a router call, plus a rewrite call in a follow-up), so a summary refused
 by the limit still costs those calls. Limits kept in memory suit one process; several would each
 have their own.
+
+## Amendment, 2026-12-11: optional uploads behind the password
+
+The Product Owner wants to let trusted visitors try their own documents.
+`DOC_AGENT_DEMO_ALLOW_UPLOADS=true` now allows it; the default stays read-only.
+
+- **A password is required.** The facade accepts an upload or deletion only when
+  `DOC_AGENT_APP_PASSWORD` is set and the call carries the session of a visitor who entered it.
+  Without a password the setting is ignored, with a warning in the log and the sidebar. The API has
+  no sessions, so it still refuses.
+- **All demo limits stay on.** An upload also counts as one request, because it spends embedding
+  calls and uploaded documents can be deleted and uploaded again. Files are limited to 5 MB and the
+  store to 5 uploaded documents by default.
+- **Pre-loaded documents are protected** by name, ignoring letter case, using the list in
+  `DOC_AGENT_DEMO_SEED_DOCUMENTS`. A list in the settings survives restarts and needs no change to
+  the stored data. Its weakness is that a seeded document missing from the list counts as an upload
+  and can be deleted, so `scripts/seed_demo.py` warns and prints the line to add.
+
+Remaining risks: everyone with the password can read, replace and delete all uploaded documents. An
+uploaded document may contain instructions aimed at the model, which could distort answers for other
+visitors. A summary covers the whole store, so uploads raise its cost; only the summaries per day and
+the summary timeout bound that.
+
+## Amendment, 2026-12-11: shorter notice
+
+The Product Owner replaced the long banner, which T5.9 requires, with one short line that asks
+visitors not to enter private information and says that questions go to the Gemini API. When uploads
+are allowed, it adds that uploaded documents are visible to everyone. `DOC_AGENT_DEMO_BANNER_TEXT`
+can reword it. The page no longer says that Google may use free-tier content to improve its products,
+that usage is limited, or that answers may be wrong.

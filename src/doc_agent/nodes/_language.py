@@ -7,6 +7,7 @@ Spanish) and flags an answer only when another language clearly dominates the pi
 """
 
 import re
+import unicodedata
 
 VIETNAMESE = "vi"
 ENGLISH = "en"
@@ -73,6 +74,13 @@ _VI_FUNCTION_WORDS = _VI_WORDS | {
     "với",
     "trong",
 }
+# One of these is enough in a short message: "xin chào" has no Vietnamese-only letter, because "à"
+# is also French. None of them is a word in English, German, French or Spanish.
+_VI_SHORT_WORDS = {"chào", "vâng", "không", "có", "gì", "nào", "tôi", "giúp"}
+_SHORT_MESSAGE_WORDS = 4
+# Greetings typed without accents, matched only as the whole message: "chao" alone is also Spanish
+# and "cam on" could be part of an English sentence.
+_VI_PLAIN_GREETINGS = {"xin chao", "chao ban", "xin chao ban", "cam on", "cam on ban"}
 _WORDS = {
     "en": {
         "the",
@@ -168,16 +176,23 @@ def detect_language(text: str) -> str:
     """Return "vi" for Vietnamese text and "en" otherwise, including empty text.
 
     Vietnamese needs either 25% of the words to be lowercase words with Vietnamese-only letters,
-    or two common Vietnamese function words. Capitalized words are skipped in the letter ratio so
+    two common Vietnamese function words, or a short message with one unmistakable word or that is
+    an unaccented greeting. Capitalized words are skipped in the letter ratio so
     Vietnamese names inside an English sentence ("Who is Nguyễn Dũng?") stay English.
     """
-    raw = _TOKEN.findall(text)
+    # Composed form, so a letter typed as a base plus a combining accent is still one letter.
+    raw = _TOKEN.findall(unicodedata.normalize("NFC", text))
     if not raw:
         return ENGLISH
     accented = sum(token[0].islower() and _has_vi_letter(token) for token in raw)
     if accented / len(raw) >= 0.25:
         return VIETNAMESE
     if sum(token.lower() in _VI_FUNCTION_WORDS for token in raw) >= 2:
+        return VIETNAMESE
+    words = [token.lower() for token in raw]
+    if len(words) <= _SHORT_MESSAGE_WORDS and not _VI_SHORT_WORDS.isdisjoint(words):
+        return VIETNAMESE
+    if " ".join(words) in _VI_PLAIN_GREETINGS:
         return VIETNAMESE
     return ENGLISH
 

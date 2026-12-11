@@ -1,5 +1,6 @@
 import math
 import os
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -8,6 +9,10 @@ from dotenv import load_dotenv
 DEFAULT_MAX_UPLOAD_MB = 20
 DEFAULT_MAX_TABLE_ROWS = 20_000
 DEFAULT_MAX_TABLE_CELLS = 200_000
+
+
+def _source_key(source: str) -> str:
+    return unicodedata.normalize("NFC", source).strip().casefold()
 
 
 @dataclass(frozen=True)
@@ -54,6 +59,16 @@ class Settings:
     max_summaries_per_day: int = 5
     max_concurrent_requests: int = 2
     max_question_chars: int = 1000
+    # Uploads in the demo; ignored without a password (see `demo_uploads_enabled`).
+    demo_allow_uploads: bool = False
+    demo_max_upload_mb: int = 5
+    demo_max_uploaded_documents: int = 5
+    # The documents loaded by scripts/seed_demo.py. Visitors can never replace or delete these.
+    demo_seed_documents: tuple[str, ...] = ("2611.13436v1.pdf",)
+    # The notice shown to every demo visitor.
+    demo_banner_text: str = (
+        "Please don't enter private information. Questions are sent to the Gemini API."
+    )
     # Optional UI password; empty leaves the UI open. Hidden from repr.
     app_password: str = field(default="", repr=False)
 
@@ -63,6 +78,27 @@ class Settings:
         if self.checkpoint_db:
             return Path(self.checkpoint_db)
         return Path(self.persist_dir) / "checkpoints.sqlite"
+
+    @property
+    def demo_uploads_enabled(self) -> bool:
+        """Whether demo visitors who entered the password may upload; never without a password."""
+        return self.demo_mode and self.demo_allow_uploads and bool(self.app_password)
+
+    @property
+    def demo_uploads_need_password(self) -> bool:
+        """Whether demo uploads were requested but are ignored because no password is set."""
+        return self.demo_mode and self.demo_allow_uploads and not self.app_password
+
+    @property
+    def upload_limit_mb(self) -> int:
+        """The upload size limit in force, which is the stricter of the two in demo mode."""
+        if self.demo_mode:
+            return min(self.max_upload_mb, self.demo_max_upload_mb)
+        return self.max_upload_mb
+
+    def is_seed_document(self, source: str) -> bool:
+        """Whether a source is one of the demo's pre-loaded documents, ignoring letter case."""
+        return _source_key(source) in {_source_key(name) for name in self.demo_seed_documents}
 
 
 def _parse_boolean(name: str, value: str) -> bool:
@@ -77,6 +113,12 @@ def _parse_limit(name: str, default: int, minimum: int) -> int:
     if value < minimum:
         raise ValueError(f"{name} must be at least {minimum}")
     return value
+
+
+def _parse_names(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
+    # Semicolons, because file names often contain commas.
+    names = tuple(part.strip() for part in os.environ.get(name, "").split(";") if part.strip())
+    return names or default
 
 
 def load_settings() -> Settings:
@@ -167,5 +209,21 @@ def load_settings() -> Settings:
         max_question_chars=_parse_limit(
             "DOC_AGENT_MAX_QUESTION_CHARS", defaults.max_question_chars, 1
         ),
+        demo_allow_uploads=_parse_boolean(
+            "DOC_AGENT_DEMO_ALLOW_UPLOADS",
+            env.get("DOC_AGENT_DEMO_ALLOW_UPLOADS", "").strip() or "false",
+        ),
+        demo_max_upload_mb=_parse_limit(
+            "DOC_AGENT_DEMO_MAX_UPLOAD_MB", defaults.demo_max_upload_mb, 1
+        ),
+        demo_max_uploaded_documents=_parse_limit(
+            "DOC_AGENT_DEMO_MAX_UPLOADED_DOCUMENTS", defaults.demo_max_uploaded_documents, 0
+        ),
+        demo_seed_documents=_parse_names(
+            "DOC_AGENT_DEMO_SEED_DOCUMENTS", defaults.demo_seed_documents
+        ),
+        # An empty value keeps the default, so the notice cannot be switched off by accident.
+        demo_banner_text=" ".join(env.get("DOC_AGENT_DEMO_BANNER_TEXT", "").split())
+        or defaults.demo_banner_text,
         app_password=env.get("DOC_AGENT_APP_PASSWORD", defaults.app_password).strip(),
     )

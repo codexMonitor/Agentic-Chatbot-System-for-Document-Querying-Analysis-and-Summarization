@@ -1,4 +1,7 @@
+import json
 import logging
+import unicodedata
+from pathlib import Path
 
 import pytest
 from langchain_core.messages import HumanMessage
@@ -40,6 +43,54 @@ VIETNAMESE = "Năng lượng của chùm tia là 4 MeV theo tài liệu [1]."
 )
 def test_detect_language(text, expected):
     assert detect_language(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("xin chào", "vi"),
+        ("Xin chào!", "vi"),
+        ("XIN CHÀO", "vi"),
+        (unicodedata.normalize("NFD", "xin chào"), "vi"),
+        ("chào bạn", "vi"),
+        ("cảm ơn", "vi"),
+        ("giúp tôi", "vi"),
+        ("xin chao", "vi"),
+        ("cam on", "vi"),
+        ("hello", "en"),
+        ("bonjour", "en"),
+        ("voilà", "en"),
+        ("là-bas", "en"),
+        ("chao", "en"),
+        ("Turn the cam on", "en"),
+        ("gas nào sẽ bị ion hóa để tạo plasma", "vi"),
+        # Known limit: only "nao" is a listed word, and one unaccented word is not enough.
+        ("gas nao bi ion hoa", "en"),
+        ("hello bạn", "vi"),
+        ("Explain chirp giúp tôi", "vi"),
+        ("What does the greeting xin chào mean?", "en"),
+    ],
+)
+def test_detect_language_of_short_messages(text, expected):
+    assert detect_language(text) == expected
+
+
+def test_vietnamese_greeting_is_answered_in_vietnamese():
+    llm = ScriptedLLM("Xin chào!")
+    make_chat(llm)(_ask("xin chào"))
+    assert "\nTrả lời bằng tiếng Việt.\n---\n" in llm.prompts[0]
+
+
+def test_every_evaluation_question_is_still_pinned_to_english():
+    folder = Path(__file__).parents[1] / "eval"
+    questions = [
+        json.loads(line)["question"]
+        for path in folder.glob("*dataset*.jsonl")
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert len(questions) >= 15
+    assert {detect_language(question) for question in questions} == {"en"}
 
 
 def test_document_language_ignores_a_single_vietnamese_name():
