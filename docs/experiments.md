@@ -27,3 +27,12 @@ sample ratio 1.0 → 0.5: cov 3 / acc 5 / read 4 (no errors, but omits 650 nm, 1
 
 | group size 16, new prompts (v2) | 118 | 36,570 / 9,133 | 0.0338 | 329,261 | cov 4 / acc 2 / read 3 (mega-ampere/attosecond claimed as achieved; chicane "acted as spectrometer"; invented "could be used" paragraph; too long) |
 | group size 16, new prompts, skip references | 93 | 28,625 / 7,810 | 0.0281 | 305,341 | cov 4 / acc 5 / read 4 (no errors found; misses four-orders claim, 0.29 MeV/µm, CPA analogy) |
+
+## LLM comparison (T5.8)
+
+Copy the numbers from `docs/llm-comparison.md`, generated from real runs (see the README). Replace
+the placeholder row; use one row per model.
+
+| Date | Provider / model | Questions | Intent accuracy | Key facts: answer | Median latency (ms) | LLM calls | Tokens (input/output) | Cost, LLM only (USD) | Notes |
+|---|---|---|---:|---:|---:|---:|---:|---:|---|
+| _YYYY-MM-DD_ | _provider / model_ | _QA and analysis, or summary_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ |
