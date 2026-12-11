@@ -117,3 +117,12 @@ limit set with Anthropic, and the usage limits above.
 
 Remaining risk: if the key leaks, someone else can use it until the spend limit is reached or the key
 is deleted.
+
+## Amendment, 2026-12-11: changed settings reach open pages
+
+A page that was already open kept the facade built from the settings at that time, while the page
+itself read the new ones. After the owner unprotected the sample paper, such a page offered to delete
+it and the facade refused. Turning demo mode on had the same gap, so an open page kept working without
+limits. Each page view now compares the settings and, if they changed, uses the facade for the new
+ones. That facade does not know the open conversation, so the page starts a new one, and the daily
+counts start again.

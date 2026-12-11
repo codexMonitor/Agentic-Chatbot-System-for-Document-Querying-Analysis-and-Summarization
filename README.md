@@ -214,6 +214,11 @@ you change that in step 2.
    | `DOC_AGENT_DEMO_SEED_DOCUMENTS = "a.pdf;b.pdf"` | Only the documents listed. |
 
    Documents that are not protected count towards the limit of 5 uploaded documents.
+   To check: a protected document has no delete button. Do not comment the line out to protect
+   nothing: a line starting with `#` counts as no line.
+
+   For a local run, use `"none.pdf"` instead of the empty value: in PowerShell,
+   `$env:DOC_AGENT_DEMO_SEED_DOCUMENTS = ""` removes the variable.
 3. Save and reboot the app from its menu on share.streamlit.io.
 
 While the store holds no documents, the page asks visitors to upload one.

@@ -398,11 +398,18 @@ def main(client: Client | None = None) -> None:
     if settings.app_password:
         _password_gate(st, settings.app_password)
 
-    if client is None and "_doc_agent_client" not in st.session_state:
+    if client is None and st.session_state.get("_doc_agent_client_settings") != settings:
+        # First view, or the settings changed while this page was open: a client keeps the
+        # settings it was built with, so an old one would enforce rules that no longer apply.
+        # Its replacement does not know the open conversation, so that is closed as well.
+        for key in ("_doc_agent_client", "active_thread_id", "chat_messages", "demo_thread_ids"):
+            st.session_state.pop(key, None)
         try:
             st.session_state["_doc_agent_client"] = create_client(
-                unlocked=bool(st.session_state.get("_doc_agent_unlocked"))
+                settings=settings,
+                unlocked=bool(st.session_state.get("_doc_agent_unlocked")),
             )
+            st.session_state["_doc_agent_client_settings"] = settings
         except UIClientError as error:
             st.error(
                 f"Could not connect to the document service: {error} "
