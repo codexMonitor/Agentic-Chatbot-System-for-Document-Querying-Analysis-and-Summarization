@@ -27,6 +27,11 @@ Other Phase 5 tasks are outside this work.
 - T5.7: Prepare the [report evidence guide](../report-evidence.md); traces and figures await the human.
 - T5.10 (added by the Product Owner): Generate three report charts offline from saved evaluation
   and cost-study results.
+- T5.8: Add chat provider and model options to the evaluation runner and an offline comparison
+  script. The human ran both models on 2026-12-11: quality was about the same, and Claude's estimated
+  cost was lower (QA $0.007217 against $0.010770; summary $0.024506 against $0.030328). These are
+  single runs; see [ADR-0020](../adr/0020-llm-comparison-method.md#result) for the caveats. Rating
+  the two summaries awaits the human.
 - Type checking: `mypy --ignore-missing-imports src\doc_agent` reported 28 errors in eight
   files, including provider SDK type mismatches and existing application typing issues.
   A permanent checker configuration was not added because resolving them requires broader work.

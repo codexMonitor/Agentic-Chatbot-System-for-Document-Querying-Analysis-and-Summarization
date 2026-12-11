@@ -1,6 +1,7 @@
 import re
+from collections.abc import Callable
 from pathlib import Path
-from statistics import mean
+from statistics import mean, median
 from typing import Any
 
 from doc_agent.nodes._utils import check_citations
@@ -59,6 +60,7 @@ def calculate_metrics(
             "key_fact_answer_rate": None,
             "key_fact_context_rate": None,
             "avg_latency_ms": {"per_question": None, "per_node": {}},
+            "median_latency_ms": {"per_question": None, "per_node": {}},
         }
 
     intent_accuracy = sum(
@@ -75,19 +77,22 @@ def calculate_metrics(
         citation_count += len(_CITATION_PATTERN.findall(answer))
         invalid_count += len(check_citations(answer, len(result["sources"])))
 
-    per_node = {
-        node: round(mean(durations), 2)
-        for node, durations in sorted(node_latencies_ms.items())
-        if durations
-    }
+    def latency(average: Callable[[list[float]], float]) -> dict[str, Any]:
+        return {
+            "per_question": round(average([result["latency_ms"] for result in results]), 2),
+            "per_node": {
+                node: round(average(durations), 2)
+                for node, durations in sorted(node_latencies_ms.items())
+                if durations
+            },
+        }
+
     metrics = {
         "intent_accuracy": intent_accuracy,
         "retrieval_hit_rate": retrieval_hits / len(results),
         "invalid_citation_rate": invalid_count / citation_count if citation_count else 0.0,
-        "avg_latency_ms": {
-            "per_question": round(mean(result["latency_ms"] for result in results), 2),
-            "per_node": per_node,
-        },
+        "avg_latency_ms": latency(mean),
+        "median_latency_ms": latency(median),
     }
     metrics.update(calculate_key_fact_metrics(results))
     return metrics

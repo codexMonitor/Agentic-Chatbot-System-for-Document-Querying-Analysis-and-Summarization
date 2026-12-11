@@ -173,7 +173,26 @@ def test_anthropic_uses_messages_api_and_single_retry_layer(monkeypatch):
     assert llm.invoke("Say OK") == "OK"
     assert len(client.messages.calls) == 2
     assert client.messages.calls[-1]["model"] == "test-claude"
+    assert client.messages.calls[-1]["max_tokens"] == 8192
     assert client.messages.calls[-1]["messages"] == [{"role": "user", "content": "Say OK"}]
+
+
+def test_anthropic_overload_is_retried_with_the_servers_delay(monkeypatch):
+    sleeps = []
+    monkeypatch.setattr("doc_agent.services.errors.time.sleep", sleeps.append)
+    monkeypatch.setattr("doc_agent.services.errors.random.random", lambda: 0)
+
+    class OverloadedError(Exception):
+        status_code = 529
+
+    hinted = OverloadedError("overloaded")
+    hinted.response = type("Response", (), {"headers": {"retry-after": "12"}})()
+    client = AnthropicStub([OverloadedError("overloaded"), hinted, "OK"])
+    llm = AnthropicLLM(Settings(), client=client)
+
+    assert llm.invoke("Say OK") == "OK"
+    assert len(client.messages.calls) == 3
+    assert sleeps == [1.0, 12.0]
 
 
 @pytest.mark.parametrize(

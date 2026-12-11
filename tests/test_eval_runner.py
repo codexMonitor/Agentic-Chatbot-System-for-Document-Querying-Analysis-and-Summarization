@@ -2,11 +2,13 @@ import json
 import os
 import threading
 
+import pytest
+
 from doc_agent.config import Settings
 from doc_agent.eval.runner import main, run_evaluation
 from doc_agent.services import Services
-from doc_agent.services.errors import LLMError
-from doc_agent.services.llm import FakeLLM
+from doc_agent.services.errors import LLMError, ProviderAccessError
+from doc_agent.services.llm import LLM_PROVIDERS, AnthropicLLM, FakeLLM
 from doc_agent.services.vectorstore import InMemoryVectorStore
 
 
@@ -89,6 +91,7 @@ def test_runner_writes_offline_metrics_and_null_judge_scores(tmp_path, monkeypat
         "skipped_chunks": 0,
         "llm_calls_expected": 4,
         "llm_calls_actual": 4,
+        "unavailable_answers": 0,
     }
     assert output["usage"]["llm_calls"] == 4
     assert output["usage"]["per_node"]["router"]["llm_calls"] == 2
@@ -98,7 +101,12 @@ def test_runner_writes_offline_metrics_and_null_judge_scores(tmp_path, monkeypat
     assert output["usage"]["estimated_cost_usd"] is None
     assert output["results"][0]["usage"]["llm_calls"] == 2
     assert output["results"][0]["usage"]["per_node"]["qa"]["llm_calls"] == 1
-    assert output["settings"] == {
+    settings = output["settings"]
+    for key in ("commit", "uncommitted_changes"):
+        settings.pop(key)
+    assert len(settings.pop("dataset_sha256")) == 64
+    assert list(settings.pop("docs_sha256")) == ["notes.txt"]
+    assert settings == {
         "chunk_size": 80,
         "summarize_chunk_size": 80,
         "chunk_overlap": 10,
@@ -111,7 +119,12 @@ def test_runner_writes_offline_metrics_and_null_judge_scores(tmp_path, monkeypat
         "k": 2,
         "provider": "fake",
         "model": "",
+        "max_output_tokens": None,
+        "embedding_provider": "fake",
+        "embedding_model": "",
         "vector_store": "memory",
+        "other_indexed_documents": 0,
+        "dataset": dataset.as_posix(),
         "docs": str(docs),
     }
     assert output["metrics"]["intent_accuracy"] == 1
@@ -374,3 +387,79 @@ def test_skipped_chunks_is_zero_when_no_summarize_question_runs(tmp_path, monkey
     assert output["counts"]["skipped_chunks"] == 0
     assert output["usage"]["skipped_chunks"] == 0
     assert "Skipped back-matter chunks" not in capsys.readouterr().out
+
+
+class FailingLLM(FakeLLM):
+    """Raise `error` on the given 1-based call numbers."""
+
+    def __init__(self, error, *failing_calls):
+        self.error = error
+        self.failing_calls = failing_calls
+        self.calls = 0
+
+    def invoke(self, prompt):
+        self.calls += 1
+        if self.calls in self.failing_calls:
+            raise self.error
+        return super().invoke(prompt)
+
+
+def _run_with(llm, dataset, docs, out, monkeypatch):
+    monkeypatch.setitem(LLM_PROVIDERS, "fake", lambda settings: llm)
+    return main(["--dataset", str(dataset), "--docs", str(docs), "--out", str(out)])
+
+
+def test_rejected_first_call_aborts_the_run(tmp_path, monkeypatch, capsys):
+    dataset, docs = _make_offline_inputs(tmp_path, monkeypatch)
+    out = tmp_path / "out.json"
+    llm = FailingLLM(ProviderAccessError("Anthropic authentication failed."), 1)
+
+    assert _run_with(llm, dataset, docs, out, monkeypatch) == 1
+
+    assert llm.calls == 1
+    assert not out.exists()
+    errors = capsys.readouterr().err
+    assert "Evaluation aborted" in errors
+    assert "Anthropic authentication failed." in errors
+
+
+@pytest.mark.parametrize("status", [400, 404])
+def test_unknown_model_on_the_first_call_aborts_the_run(tmp_path, monkeypatch, capsys, status):
+    dataset, docs = _make_offline_inputs(tmp_path, monkeypatch)
+    out = tmp_path / "out.json"
+
+    class Messages:
+        calls = 0
+
+        def create(self, **kwargs):
+            self.calls += 1
+            error = Exception("model: no-such-model")
+            error.status_code = status
+            raise error
+
+    client = type("Client", (), {"messages": Messages()})()
+    llm = AnthropicLLM(Settings(anthropic_model="no-such-model"), client=client)
+
+    assert _run_with(llm, dataset, docs, out, monkeypatch) == 1
+
+    assert client.messages.calls == 1
+    assert not out.exists()
+    assert "no-such-model" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("error", "failing_call"),
+    [(LLMError("temporary", retryable=True), 1), (ProviderAccessError("no credit"), 2)],
+)
+def test_transient_or_later_errors_do_not_abort_the_run(
+    tmp_path, monkeypatch, capsys, error, failing_call
+):
+    dataset, docs = _make_offline_inputs(tmp_path, monkeypatch)
+    out = tmp_path / "out.json"
+    llm = FailingLLM(error, failing_call)
+
+    assert _run_with(llm, dataset, docs, out, monkeypatch) == 0
+
+    assert len(json.loads(out.read_text(encoding="utf-8"))["results"]) == 2
+    if failing_call == 2:
+        assert "1 of 2 answers failed" in capsys.readouterr().out

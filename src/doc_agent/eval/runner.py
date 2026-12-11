@@ -1,8 +1,11 @@
 import argparse
+import hashlib
 import json
 import logging
 import os
 import re
+import subprocess
+import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -15,10 +18,14 @@ from doc_agent.config import Settings, load_settings
 from doc_agent.eval.metrics import calculate_key_fact_metrics, calculate_metrics
 from doc_agent.graph import build_graph, memory_checkpointer
 from doc_agent.nodes._backmatter import drop_back_matter
+from doc_agent.nodes._utils import LLM_UNAVAILABLE
 from doc_agent.nodes.summarize import select_summary_chunks
 from doc_agent.services import Services, build_services
-from doc_agent.services.base import Chunk
+from doc_agent.services.base import Chunk, LLMService
+from doc_agent.services.container import select_chat_settings
+from doc_agent.services.errors import IndexMismatchError, LLMError, ProviderAccessError
 from doc_agent.services.ingestion import LOADERS, load_file_chunks
+from doc_agent.services.llm import ANTHROPIC_MAX_TOKENS
 from doc_agent.services.pricing import attach_costs
 from doc_agent.services.usage import (
     SUMMARY_COUNTS,
@@ -43,6 +50,42 @@ _JUDGE_METRICS = {
     "context_relevance": None,
 }
 _NODE_LOGGER_NAME = "doc_agent.nodes._utils"
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+class EvaluationAborted(Exception):
+    """The chat provider rejected the first call, so every other call would fail too.
+
+    Deliberately not an `LLMError`: the graph nodes turn those into friendly answers.
+    """
+
+
+class _FirstCallGuard:
+    """Abort the run when the provider rejects the first call (key, credit, model name)."""
+
+    def __init__(self, llm: LLMService) -> None:
+        self._llm = llm
+        self._first = True
+
+    def invoke(self, prompt: str) -> str:
+        first, self._first = self._first, False
+        try:
+            return self._llm.invoke(prompt)
+        except LLMError as error:
+            if first and _is_rejected(error):
+                raise EvaluationAborted(
+                    "Evaluation aborted: the first LLM call was rejected, so no results were "
+                    f"saved. {error}"
+                ) from error
+            raise
+
+
+def _is_rejected(error: LLMError) -> bool:
+    """True for access errors and other client errors, such as an unknown model (404)."""
+    cause = error.__cause__
+    status = getattr(cause, "status_code", None) or getattr(cause, "code", None)
+    client_error = isinstance(status, int) and 400 <= status < 500
+    return isinstance(error, ProviderAccessError) or (client_error and not error.retryable)
 
 
 @dataclass(frozen=True)
@@ -105,6 +148,58 @@ def _read_dataset(path: Path) -> list[dict[str, Any]]:
     if not rows:
         raise ValueError(f"{path}: dataset has no rows")
     return rows
+
+
+def _select_rows(
+    rows: list[dict[str, Any]], ids: list[str] | None, include_summarize: bool
+) -> list[dict[str, Any]]:
+    if ids is None:
+        return rows
+    unknown = sorted(set(ids) - {row["id"] for row in rows})
+    if unknown:
+        raise ValueError(f"--ids not in the dataset: {', '.join(unknown)}")
+    selected = [row for row in rows if row["id"] in ids]
+    summaries = [row["id"] for row in selected if row["expected_intent"] == "summarize"]
+    if summaries and not include_summarize:
+        raise ValueError(
+            f"--ids selects summarize question(s) {', '.join(summaries)}: add --include-summarize"
+        )
+    return selected
+
+
+def _chat_model(settings: Settings) -> str:
+    return settings.anthropic_model if settings.llm_provider == "anthropic" else settings.llm_model
+
+
+def _git_state() -> dict[str, Any]:
+    """Commit hash and whether tracked files differ from it; nulls when git is unavailable."""
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", *args], cwd=_REPO_ROOT, check=True, capture_output=True, encoding="utf-8"
+        ).stdout.strip()
+
+    try:
+        return {
+            "commit": git("rev-parse", "HEAD"),
+            # Untracked files are ignored: the first run's own results file must not count.
+            "uncommitted_changes": bool(git("status", "--porcelain", "--untracked-files=no")),
+        }
+    except (OSError, subprocess.CalledProcessError):
+        return {"commit": None, "uncommitted_changes": None}
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _default_out_path(settings: Settings) -> Path:
+    parts = [
+        datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
+        settings.llm_provider,
+        re.sub(r"[^\w.-]+", "-", _chat_model(settings)),
+    ]
+    return Path("eval") / "results" / ("-".join(part for part in parts if part) + ".json")
 
 
 def _prepare_documents(docs_dir: Path, settings: Settings) -> list[_PreparedDocument]:
@@ -211,12 +306,13 @@ def run_evaluation(
     out_path: Path | None = None,
     include_summarize: bool = False,
     limit: int | None = None,
+    ids: list[str] | None = None,
     judge: bool = False,
     services: Services | None = None,
     print_fn: Callable[[str], None] = print,
 ) -> dict[str, Any]:
     """Run offline or provider-backed questions and save metrics plus per-call usage."""
-    rows = _read_dataset(dataset_path)
+    rows = _select_rows(_read_dataset(dataset_path), ids, include_summarize)
     if limit is not None:
         rows = rows[:limit]
     skipped = [
@@ -250,13 +346,23 @@ def run_evaluation(
         "(estimate; excludes embeddings and optional Ragas judge calls)."
     )
 
+    model = _chat_model(settings)
+    git_state = _git_state()
     services = services or build_services(settings)
     ingest_tracker = UsageTracker()
     with ingest_tracker.activate():
         for document in documents:
             services.store.add(document.path.name, document.chunks)
+    other_sources = set(services.store.sources()) - {doc.path.name for doc in documents}
+    if other_sources:
+        print_fn(
+            f"Warning: the vector store also holds {len(other_sources)} document(s) outside "
+            "--docs; they can be retrieved and summarized. Use a fresh DOC_AGENT_PERSIST_DIR."
+        )
     graph = build_graph(
-        Services(llm=services.llm, store=services.store), settings, memory_checkpointer()
+        Services(llm=_FirstCallGuard(services.llm), store=services.store),
+        settings,
+        memory_checkpointer(),
     )
 
     timing_handler = _NodeTimingHandler()
@@ -280,9 +386,7 @@ def run_evaluation(
             question_usage = attach_costs(
                 snapshot,
                 settings.llm_provider,
-                settings.anthropic_model
-                if settings.llm_provider == "anthropic"
-                else settings.llm_model,
+                model,
                 embedding_provider=settings.embedding_provider,
                 embedding_model=settings.embedding_model,
             )
@@ -320,15 +424,14 @@ def run_evaluation(
     total_usage = attach_costs(
         aggregate_usage(usage_snapshots),
         settings.llm_provider,
-        settings.anthropic_model if settings.llm_provider == "anthropic" else settings.llm_model,
+        model,
         embedding_provider=settings.embedding_provider,
         embedding_model=settings.embedding_model,
     )
     judge_metrics, judge_status = _judge_results(results, settings, judge)
     metrics.update(judge_metrics)
-    destination = out_path or (
-        Path("eval") / "results" / f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}.json"
-    )
+    unavailable = sum(row["answer"] == LLM_UNAVAILABLE for row in results)
+    destination = out_path or _default_out_path(settings)
     destination.parent.mkdir(parents=True, exist_ok=True)
     output = {
         "schema_version": 1,
@@ -344,9 +447,19 @@ def run_evaluation(
             "summarize_skip_references": settings.summarize_skip_references,
             "k": settings.retrieval_k,
             "provider": settings.llm_provider,
-            "model": settings.llm_model,
+            "model": model,
+            "max_output_tokens": (
+                ANTHROPIC_MAX_TOKENS if settings.llm_provider == "anthropic" else None
+            ),
+            "embedding_provider": settings.embedding_provider,
+            "embedding_model": settings.embedding_model,
             "vector_store": settings.vector_store,
+            "other_indexed_documents": len(other_sources),
+            "dataset": dataset_path.as_posix(),
+            "dataset_sha256": _sha256(dataset_path),
             "docs": str(docs_dir),
+            "docs_sha256": {doc.path.name: _sha256(doc.path) for doc in documents},
+            **git_state,
         },
         "counts": {
             "dataset_rows": len(rows),
@@ -355,6 +468,7 @@ def run_evaluation(
             "skipped_chunks": skipped_chunks,
             "llm_calls_expected": expected_calls,
             "llm_calls_actual": total_usage["llm_calls"],
+            "unavailable_answers": unavailable,
         },
         "usage": {**total_usage, "skipped_chunks": skipped_chunks},
         "metrics": metrics,
@@ -368,6 +482,11 @@ def run_evaluation(
         f"Actual LLM calls: {total_usage['llm_calls']} "
         "(pipeline calls; embeddings and judge excluded)."
     )
+    if unavailable:
+        print_fn(
+            f"Warning: {unavailable} of {len(results)} answers failed because the language model "
+            "was unavailable. Do not use this run for a comparison."
+        )
     if all(value is None for value in judge_metrics.values()):
         print_fn(f"Judge metrics: null ({judge_status['reason']}).")
     print_fn(f"Results written to {destination}")
@@ -393,6 +512,13 @@ def _nonnegative_int(value: str) -> int:
     if number < 0:
         raise argparse.ArgumentTypeError("must not be negative")
     return number
+
+
+def _id_list(value: str) -> list[str]:
+    ids = [part.strip() for part in value.split(",") if part.strip()]
+    if not ids:
+        raise argparse.ArgumentTypeError("must list at least one question id")
+    return ids
 
 
 def _sample_ratio(value: str) -> float:
@@ -469,14 +595,15 @@ def _rescore_main(argv: list[str]) -> int:
 def main(argv: list[str] | None = None) -> int:
     """Parse evaluation or rescore arguments and dispatch the requested operation."""
     if argv is None:
-        import sys
-
         argv = sys.argv[1:]
     if argv and argv[0] == "rescore":
         return _rescore_main(argv[1:])
     parser = argparse.ArgumentParser(description="Evaluate doc_agent on a JSONL question set.")
     parser.add_argument("--dataset", type=Path, required=True)
     parser.add_argument("--docs", type=Path, required=True, help="directory of documents to ingest")
+    parser.add_argument("--provider", help="chat LLM provider; embeddings are not changed")
+    parser.add_argument("--model", help="chat model name for the selected provider")
+    parser.add_argument("--ids", type=_id_list, help="run only these comma-separated question ids")
     parser.add_argument("--include-summarize", action="store_true")
     parser.add_argument("--limit", type=_positive_int)
     parser.add_argument("--k", type=_positive_int)
@@ -492,6 +619,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path)
     args = parser.parse_args(argv)
     settings = load_settings()
+    try:
+        settings = select_chat_settings(settings, args.provider, args.model)
+    except ValueError as error:
+        parser.error(str(error))
     overrides: dict[str, int | float] = {}
     if args.k is not None:
         overrides["retrieval_k"] = args.k
@@ -517,13 +648,24 @@ def main(argv: list[str] | None = None) -> int:
     summary_chunk_size = settings.summarize_chunk_size or settings.chunk_size
     if settings.chunk_overlap >= summary_chunk_size:
         parser.error("--chunk-overlap must be smaller than --summarize-chunk-size")
-    run_evaluation(
-        args.dataset,
-        args.docs,
-        settings,
-        out_path=args.out,
-        include_summarize=args.include_summarize,
-        limit=args.limit,
-        judge=args.judge,
-    )
+    try:
+        _select_rows(_read_dataset(args.dataset), args.ids, args.include_summarize)
+        services = build_services(settings)
+    except (OSError, ValueError, LLMError, IndexMismatchError) as error:
+        parser.error(str(error))
+    try:
+        run_evaluation(
+            args.dataset,
+            args.docs,
+            settings,
+            services=services,
+            out_path=args.out,
+            include_summarize=args.include_summarize,
+            limit=args.limit,
+            ids=args.ids,
+            judge=args.judge,
+        )
+    except EvaluationAborted as error:
+        print(error, file=sys.stderr)
+        return 1
     return 0

@@ -12,7 +12,7 @@ from doc_agent.services.usage import record_retry_attempt
 
 T = TypeVar("T")
 
-_RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+_RETRYABLE_STATUS = {429, 500, 502, 503, 504, 529}  # 529: Anthropic is overloaded
 _MIN_SECRET_LENGTH = 6
 MAX_RETRY_WAIT_S = 60.0  # upper bound for one wait, whether it came from the server or the backoff
 _JITTER_FRACTION = 0.25

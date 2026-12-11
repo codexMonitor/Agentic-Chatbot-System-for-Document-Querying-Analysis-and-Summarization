@@ -17,6 +17,9 @@ from doc_agent.services.errors import (
 )
 from doc_agent.services.usage import record_llm_usage
 
+# Output cap per Anthropic call; model thinking counts towards it. Gemini calls set no cap.
+ANTHROPIC_MAX_TOKENS = 8192
+
 _TASK_RE = re.compile(r"### TASK: (\w+)")
 _SUMMARIZE_HINTS = ("summar", "tl;dr", "overview")
 _ANALYSIS_HINTS = ("analy", "compare", "extract", "key points", "pros and cons")
@@ -65,6 +68,12 @@ def _usage_metadata(response: Any) -> dict[str, int] | None:
                 counts[target] = value
                 break
     return counts or None
+
+
+def _token_count(usage: Any, name: str) -> int | None:
+    """Read an optional token count from SDK usage (object or dict); None when not reported."""
+    value = usage.get(name) if isinstance(usage, dict) else getattr(usage, name, None)
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
 def _trace_chat_output(response: Any) -> dict:
@@ -146,7 +155,9 @@ class GeminiLLM:
         """Generate text with Gemini and record token counts reported by the response."""
         response = self._traced_generate_content(prompt)
         usage = _usage_metadata(response) or {}
-        record_llm_usage(usage.get("input_tokens"), usage.get("output_tokens"))
+        # Gemini counts thoughts separately: they are not part of output_tokens.
+        thinking = _token_count(getattr(response, "usage_metadata", None), "thoughts_token_count")
+        record_llm_usage(usage.get("input_tokens"), usage.get("output_tokens"), thinking)
         text = getattr(response, "text", None)
         if not text:
             raise LLMError(f"Gemini model '{self._model}' returned an empty response.")
@@ -228,6 +239,8 @@ class AnthropicLLM:
         record_llm_usage(
             getattr(usage, "input_tokens", None),
             getattr(usage, "output_tokens", None),
+            # Anthropic already includes thinking in output_tokens.
+            _token_count(getattr(usage, "output_tokens_details", None), "thinking_tokens"),
         )
         text = self._text(response)
         if not text:
@@ -241,7 +254,7 @@ class AnthropicLLM:
             try:
                 return self._client.messages.create(
                     model=self._model,
-                    max_tokens=1024,
+                    max_tokens=ANTHROPIC_MAX_TOKENS,
                     messages=[{"role": "user", "content": prompt}],
                     timeout=max(0.001, timeout),
                 )

@@ -11,7 +11,12 @@ from doc_agent.services.embeddings import FakeEmbedder, GeminiEmbedder
 from doc_agent.services.errors import LLMError, call_with_retry
 from doc_agent.services.llm import AnthropicLLM, FakeLLM, GeminiLLM
 from doc_agent.services.pricing import attach_costs
-from doc_agent.services.usage import UsageTracker, UsageTrackingLLM
+from doc_agent.services.usage import (
+    UsageTracker,
+    UsageTrackingLLM,
+    aggregate_usage,
+    record_llm_usage,
+)
 
 
 def test_retried_failure_counts_as_call_and_retry_with_zero_tokens():
@@ -383,3 +388,100 @@ def test_llm_cost_is_reported_when_embedding_tokens_are_unreported(tmp_path):
 
     assert result["estimated_cost_usd"] is None
     assert result["llm_estimated_cost_usd"] == pytest.approx(0.00004)
+
+
+def _snapshot_of(llm, prompt="### TASK: qa\n---\nquestion", calls=1):
+    tracker = UsageTracker()
+    with tracker.activate():
+        for _ in range(calls):
+            UsageTrackingLLM(llm).invoke(prompt)
+    return tracker.snapshot()
+
+
+def _make(**fields):
+    return type("Fake", (), fields)()
+
+
+@pytest.mark.parametrize("thoughts", [None, 0, 9])
+def test_gemini_thoughts_are_recorded_outside_output_tokens(thoughts):
+    usage = _make(prompt_token_count=11, candidates_token_count=4, thoughts_token_count=thoughts)
+    response = _make(text="answer", usage_metadata=usage)
+    client = _make(models=_make(generate_content=lambda self, **kwargs: response))
+
+    result = _snapshot_of(GeminiLLM(Settings(llm_model="gemini-test"), client=client))
+
+    assert result["output_tokens"] == 4
+    assert result["thinking_tokens"] == thoughts
+    assert result["thinking_tokens_reported_calls"] == (thoughts is not None)
+
+
+@pytest.mark.parametrize("details", [None, _make(thinking_tokens=6)])
+def test_anthropic_thinking_is_recorded_without_changing_output_tokens(details):
+    usage = _make(input_tokens=7, output_tokens=10, output_tokens_details=details)
+    response = _make(content=[_make(type="text", text="answer")], usage=usage)
+    client = _make(messages=_make(create=lambda self, **kwargs: response))
+
+    result = _snapshot_of(AnthropicLLM(Settings(), client=client))
+
+    assert result["output_tokens"] == 10
+    assert result["thinking_tokens"] == (6 if details else None)
+    assert result["thinking_tokens_reported_calls"] == (1 if details else 0)
+
+
+def test_thinking_totals_count_only_reporting_calls():
+    class SometimesThinking:
+        def __init__(self, *counts):
+            self.counts = list(counts)
+
+        def invoke(self, prompt):
+            record_llm_usage(5, 2, self.counts.pop(0))
+            return "ok"
+
+    partial = _snapshot_of(SometimesThinking(30, None), calls=2)
+    silent = _snapshot_of(SometimesThinking(None))
+    zero = _snapshot_of(SometimesThinking(0))
+    assert partial["thinking_tokens"] == 30
+    assert partial["per_node"]["qa"]["thinking_tokens"] == 30
+    assert partial["per_node"]["qa"]["thinking_tokens_reported_calls"] == 1
+    assert silent["thinking_tokens"] is None
+    assert zero["thinking_tokens"] == 0
+
+    old_format = {"llm_calls": 1, "per_node": {"qa": {"llm_calls": 1}}}
+    total = aggregate_usage([partial, silent, zero, old_format])
+    assert total["llm_calls"] == 5
+    for values in (total, total["per_node"]["qa"]):
+        assert values["thinking_tokens"] == 30
+        assert values["thinking_tokens_reported_calls"] == 2
+    unknown = aggregate_usage([silent, old_format])
+    assert unknown["thinking_tokens"] is None
+    assert unknown["thinking_tokens_reported_calls"] == 0
+
+
+@pytest.mark.parametrize(
+    ("provider", "thinking", "expected"),
+    [
+        ("gemini", 100, 0.00044),
+        ("gemini", 0, 0.00004),
+        ("gemini", None, None),
+        ("anthropic", 3, 0.00004),
+        ("anthropic", None, 0.00004),
+        ("fake", 100, None),
+    ],
+)
+def test_cost_with_thinking_is_additive(tmp_path, provider, thinking, expected):
+    pricing_path = tmp_path / "pricing.json"
+    price = {"input_usd_per_million": 2, "output_usd_per_million": 4}
+    pricing_path.write_text(
+        json.dumps([{"provider": provider, "model": "llm", **price}]), encoding="utf-8"
+    )
+    counts = {"llm_calls": 1, "input_tokens": 10, "output_tokens": 5}
+    usage = {**counts, "thinking_tokens": thinking, "per_node": {"qa": counts}}
+
+    result = attach_costs(usage, provider, "llm", pricing_path=pricing_path)
+
+    assert result["llm_estimated_cost_usd"] == pytest.approx(0.00004)
+    assert result["estimated_cost_usd"] == pytest.approx(0.00004)
+    if expected is None:
+        assert result["llm_estimated_cost_with_thinking_usd"] is None
+    else:
+        assert result["llm_estimated_cost_with_thinking_usd"] == pytest.approx(expected)
