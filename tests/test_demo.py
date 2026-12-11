@@ -469,6 +469,7 @@ LIMITS = {
 
 DEMO_SETTINGS = (
     "ALLOW_UPLOADS",
+    "ALLOW_MODEL_SWITCH",
     "MAX_UPLOAD_MB",
     "MAX_UPLOADED_DOCUMENTS",
     "SEED_DOCUMENTS",
@@ -508,6 +509,8 @@ def test_demo_settings_defaults_overrides_and_documentation(clean_env):
     assert "DOC_AGENT_DEMO_BANNER_TEXT=\n" in example
     for line in (
         "DOC_AGENT_DEMO_ALLOW_UPLOADS=false",
+        "DOC_AGENT_DEMO_ALLOW_MODEL_SWITCH=false",
+        f"DOC_AGENT_GEMINI_MODEL={settings.gemini_model}",
         "DOC_AGENT_DEMO_MAX_UPLOAD_MB=5",
         "DOC_AGENT_DEMO_MAX_UPLOADED_DOCUMENTS=5",
         "DOC_AGENT_DEMO_SEED_DOCUMENTS=2611.13436v1.pdf",
@@ -813,6 +816,8 @@ def test_secrets_example_matches_the_settings(clean_env):
     assert settings.demo_mode is True
     assert settings.vector_store == "supabase"
     assert settings.demo_allow_uploads is False
+    assert settings.demo_allow_model_switch is False
+    assert '# DOC_AGENT_DEMO_ALLOW_MODEL_SWITCH = "true"' in text
     assert settings.demo_seed_documents == Settings().demo_seed_documents
     assert settings.llm_provider == "anthropic"
     assert settings.anthropic_model == "claude-haiku-5-5"

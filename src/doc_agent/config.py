@@ -9,6 +9,16 @@ from dotenv import load_dotenv
 DEFAULT_MAX_UPLOAD_MB = 20
 DEFAULT_MAX_TABLE_ROWS = 20_000
 DEFAULT_MAX_TABLE_CELLS = 200_000
+DEFAULT_DEMO_BANNER = (
+    "Please don't enter private information. Questions are sent to the Anthropic API; "
+    "uploaded documents are also sent to the Gemini API for embeddings (free tier)."
+)
+# The default when visitors may choose the model.
+DEMO_BANNER_MODEL_SWITCH = (
+    "Please don't enter private information. Questions are sent to the Anthropic or Gemini API, "
+    "depending on the model you choose; uploaded documents are also sent to the Gemini API for "
+    "embeddings."
+)
 
 
 def _source_key(source: str) -> str:
@@ -23,6 +33,8 @@ class Settings:
     llm_provider: str = "fake"
     llm_model: str = ""
     anthropic_model: str = "claude-haiku-5-5"
+    # Used for Gemini only when Claude is the default and `llm_model` is taken by its name.
+    gemini_model: str = "gemini-3.5-flash-lite"
     embedding_provider: str = "fake"
     embedding_model: str = ""
     vector_store: str = "memory"
@@ -63,16 +75,15 @@ class Settings:
     demo_allow_uploads: bool = False
     demo_max_upload_mb: int = 5
     demo_max_uploaded_documents: int = 5
+    # Choice of model in the demo; ignored without a password (see `demo_model_switch_enabled`).
+    demo_allow_model_switch: bool = False
     # Time allowed for one demo upload, instead of the shorter limit for questions.
     demo_upload_timeout_seconds: float = 240.0
     # Pre-loaded documents, which visitors can never replace or delete. Setting the variable to an
     # empty value protects nothing; leaving it out keeps this default.
     demo_seed_documents: tuple[str, ...] = ("2611.13436v1.pdf",)
     # The notice shown to every demo visitor.
-    demo_banner_text: str = (
-        "Please don't enter private information. Questions are sent to the Anthropic API; "
-        "uploaded documents are also sent to the Gemini API for embeddings (free tier)."
-    )
+    demo_banner_text: str = DEFAULT_DEMO_BANNER
     # Optional UI password; empty leaves the UI open. Hidden from repr.
     app_password: str = field(default="", repr=False)
 
@@ -92,6 +103,33 @@ class Settings:
     def demo_uploads_need_password(self) -> bool:
         """Whether demo uploads were requested but are ignored because no password is set."""
         return self.demo_mode and self.demo_allow_uploads and not self.app_password
+
+    @property
+    def demo_model_switch_enabled(self) -> bool:
+        """Whether demo visitors who entered the password may choose the model."""
+        return self.demo_mode and self.demo_allow_model_switch and bool(self.app_password)
+
+    @property
+    def demo_model_switch_needs_password(self) -> bool:
+        """Whether the model choice was requested but is ignored because no password is set."""
+        return self.demo_mode and self.demo_allow_model_switch and not self.app_password
+
+    @property
+    def demo_notice(self) -> str:
+        """The notice in force: the configured text, or the default for the available models."""
+        if self.demo_model_switch_enabled and self.demo_banner_text == DEFAULT_DEMO_BANNER:
+            return DEMO_BANNER_MODEL_SWITCH
+        return self.demo_banner_text
+
+    def chat_model(self, provider: str) -> str:
+        """Return the model name configured for a chat provider."""
+        if provider == "anthropic":
+            return self.anthropic_model
+        # DOC_AGENT_LLM_MODEL may hold Claude's name, which must never be sent to Gemini.
+        if provider == "gemini" and self.llm_provider == "anthropic":
+            if not self.llm_model or self.llm_model.startswith("claude"):
+                return self.gemini_model
+        return self.llm_model
 
     @property
     def upload_limit_mb(self) -> int:
@@ -178,6 +216,7 @@ def load_settings() -> Settings:
         llm_provider=llm_provider,
         llm_model=llm_model,
         anthropic_model=env.get("DOC_AGENT_ANTHROPIC_MODEL", default_claude),
+        gemini_model=env.get("DOC_AGENT_GEMINI_MODEL", "").strip() or defaults.gemini_model,
         embedding_provider=env.get("DOC_AGENT_EMBEDDING_PROVIDER", defaults.embedding_provider),
         embedding_model=env.get("DOC_AGENT_EMBEDDING_MODEL", defaults.embedding_model),
         vector_store=env.get("DOC_AGENT_VECTOR_STORE", defaults.vector_store),
@@ -236,6 +275,10 @@ def load_settings() -> Settings:
         ),
         demo_max_uploaded_documents=_parse_limit(
             "DOC_AGENT_DEMO_MAX_UPLOADED_DOCUMENTS", defaults.demo_max_uploaded_documents, 0
+        ),
+        demo_allow_model_switch=_parse_boolean(
+            "DOC_AGENT_DEMO_ALLOW_MODEL_SWITCH",
+            env.get("DOC_AGENT_DEMO_ALLOW_MODEL_SWITCH", "").strip() or "false",
         ),
         demo_upload_timeout_seconds=demo_upload_timeout_seconds,
         demo_seed_documents=_parse_names(

@@ -25,6 +25,9 @@ For the hosted demo ([setup](../README.md#hosting)). Uploads are off unless you
   including the sample paper. Deleting the last one shows a prompt to upload a document.
 - [ ] The sidebar shows `anthropic / claude-haiku-5-5` under Model, with no way to change it. (Or the
   Gemini model, if you [configured that](../README.md#optional-change-the-model).)
+- [ ] If `DOC_AGENT_DEMO_ALLOW_MODEL_SWITCH` is `"true"`: instead, after the password, a selector
+  under Model starts on Claude and also offers `gemini / gemini-3.5-flash-lite`. Ask one question
+  with each; the line under each answer names its model.
 - [ ] The **Details** under an answer show a cost.
 - [ ] A question gets an answer with sources.
 - [ ] Open the app in a private window. It shows no conversations from the first window.

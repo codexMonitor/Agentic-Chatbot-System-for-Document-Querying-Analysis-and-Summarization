@@ -6,19 +6,24 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from fastapi.testclient import TestClient
 
 from doc_agent import app_service
-from doc_agent.app_service import DocAgentApp, shared_app
-from doc_agent.config import Settings, load_settings
+from doc_agent.api.main import create_app
+from doc_agent.app_service import DEMO_SWITCH_NEEDS_PASSWORD, DocAgentApp, shared_app
+from doc_agent.config import DEFAULT_DEMO_BANNER, DEMO_BANNER_MODEL_SWITCH, Settings, load_settings
 from doc_agent.services import build_services, container, errors
 from doc_agent.services.container import available_chat_providers, select_chat_settings
 from doc_agent.services.embeddings import GeminiEmbedder
+from doc_agent.services.errors import DemoModeError, UsageLimitError
+from doc_agent.services.limits import SUMMARY_LIMIT
 from doc_agent.services.llm import AnthropicLLM
 from doc_agent.services.vectorstore import InMemoryVectorStore
 from doc_agent.ui.app import DEMO_UNAVAILABLE, InProcessClient, UIClientError
 
 ROOT = Path(__file__).parents[1]
 MODEL = "claude-haiku-5-5"
+GEMINI_MODEL = "gemini-3.5-flash-lite"
 ENGLISH = "The answer is that the beam energy was 4 MeV, which is stated in the paper [1]."
 VIETNAMESE = "Năng lượng của chùm tia là 4 MeV theo tài liệu [1]."
 
@@ -299,5 +304,253 @@ def test_demo_page_shows_claude_without_a_choice(claude, monkeypatch):
     assert f"Model: anthropic / {MODEL}" in captions
     details = next(text for text in captions if text.startswith("LLM calls"))
     assert "Estimated cost: $0.0" in details and "(without embeddings)" in details
+    app.close()
+    app_service._shared_apps.pop(settings)
+
+
+# --- choosing the model ---
+
+BOTH = [
+    {"provider": "gemini", "model": GEMINI_MODEL},
+    {"provider": "anthropic", "model": MODEL},
+]
+
+
+class StubGemini:
+    """Stands in for the Gemini chat client."""
+
+    def __init__(self):
+        self.models = self
+        self.calls = []
+        self.intent = "qa"
+
+    def generate_content(self, model, contents, config=None):
+        self.calls.append(model)
+        route = contents.startswith("### TASK: route")
+        return SimpleNamespace(
+            text=self.intent if route else ENGLISH,
+            usage_metadata=SimpleNamespace(
+                prompt_token_count=1000, candidates_token_count=200, thoughts_token_count=50
+            ),
+        )
+
+
+@pytest.fixture
+def gemini(claude, monkeypatch):
+    stub = StubGemini()
+    monkeypatch.setattr("doc_agent.services.llm.make_gemini_client", lambda settings: stub)
+    return stub
+
+
+@pytest.fixture
+def switch(gemini, monkeypatch, tmp_path):
+    """Build the demo with the model choice allowed; later settings override these."""
+    apps = []
+
+    def build(**environment):
+        for name, value in {
+            "DOC_AGENT_DEMO_ALLOW_MODEL_SWITCH": "true",
+            "DOC_AGENT_APP_PASSWORD": "a-password",
+            "DOC_AGENT_CHECKPOINT_DB": str(tmp_path / f"switch{len(apps)}.sqlite"),
+            **environment,
+        }.items():
+            monkeypatch.setenv(name, value)
+        settings = load_settings()
+        app = DocAgentApp(build_services(settings), settings)
+        app._services.store.add("paper.pdf", ["The beam energy was 4 MeV."])
+        apps.append(app)
+        return app
+
+    yield build
+    for app in apps:
+        app.close()
+
+
+def choose(app, provider, thread="t1", question="What was the beam energy?", unlocked="s1"):
+    return app.chat(thread, question, provider, session_id="s1", unlocked_session=unlocked)
+
+
+def test_switch_is_off_by_default(switch, gemini):
+    app = switch(DOC_AGENT_DEMO_ALLOW_MODEL_SWITCH="")
+    assert load_settings().demo_allow_model_switch is False
+    assert load_settings().demo_notice == DEFAULT_DEMO_BANNER
+    assert app.list_providers("s1") == [{"provider": "anthropic", "model": MODEL}]
+    with pytest.raises(ValueError, match="cannot be changed"):
+        choose(app, "gemini")
+    assert gemini.calls == []
+
+
+def test_switch_without_a_password_is_ignored_with_a_warning(switch, gemini, caplog):
+    app = switch(DOC_AGENT_APP_PASSWORD="")
+    assert DEMO_SWITCH_NEEDS_PASSWORD in caplog.messages
+    assert load_settings().demo_notice == DEFAULT_DEMO_BANNER
+    assert app.list_providers("s1") == [{"provider": "anthropic", "model": MODEL}]
+    with pytest.raises(ValueError, match="cannot be changed"):
+        choose(app, "gemini")
+    assert gemini.calls == []
+
+
+def test_switch_needs_a_visitor_who_passed_the_password(switch, gemini, caplog):
+    app = switch()
+    assert DEMO_SWITCH_NEEDS_PASSWORD not in caplog.messages
+    assert app.list_providers() == [{"provider": "anthropic", "model": MODEL}]
+    with pytest.raises(ValueError, match="cannot be changed"):
+        choose(app, "gemini", unlocked=None)
+    with pytest.raises(DemoModeError):
+        app.chat("t1", "Hello", "gemini", unlocked_session="s1")  # no session
+    with TestClient(create_app(app._services, app._settings)) as api:
+        response = api.post(
+            "/chat", json={"thread_id": "t", "message": "Hello", "provider": "gemini"}
+        )
+        assert response.status_code == 400
+        assert api.get("/providers").json()["providers"] == app.list_providers()
+    assert gemini.calls == []
+
+
+def test_unlocked_visitor_can_use_both_providers(switch, gemini, claude):
+    app = switch()
+    client = InProcessClient(app, session_id="s1", unlocked=True)
+    assert client.list_providers() == BOTH
+    result = client.chat("t1", "What was the beam energy?", "gemini")
+    assert (result["provider"], result["model"]) == ("gemini", GEMINI_MODEL)
+    assert set(gemini.calls) == {GEMINI_MODEL}
+    assert claude.calls == []
+    # The same conversation goes on with the other model, which is also the default.
+    for provider in ("anthropic", None):
+        result = client.chat("t1", "What was the beam energy?", provider)
+        assert (result["provider"], result["model"]) == ("anthropic", MODEL)
+    assert len(client.get_thread("t1")["messages"]) == 6
+
+
+@pytest.mark.parametrize(
+    ("environment", "gemini_model", "claude_model"),
+    [
+        ({}, GEMINI_MODEL, MODEL),
+        ({"DOC_AGENT_GEMINI_MODEL": "gemini-other"}, "gemini-other", MODEL),
+        # The other way round: one Gemini name, and Claude's own setting.
+        ({"DOC_AGENT_LLM_MODEL": "gemini-x"}, "gemini-x", MODEL),
+        (
+            {"DOC_AGENT_LLM_PROVIDER": "gemini", "DOC_AGENT_LLM_MODEL": "gemini-x"},
+            "gemini-x",
+            MODEL,
+        ),
+    ],
+)
+def test_each_provider_gets_its_own_model(switch, environment, gemini_model, claude_model):
+    app = switch(**environment)
+    models = {item["provider"]: item["model"] for item in app.list_providers("s1")}
+    assert models == {"gemini": gemini_model, "anthropic": claude_model}
+    for thread, (provider, model) in enumerate(models.items()):
+        assert choose(app, provider, f"t{thread}")["model"] == model
+
+
+def test_cost_and_thinking_tokens_for_both_providers(switch):
+    app = switch()
+    prices = {
+        row["model"]: (row["input_usd_per_million"], row["output_usd_per_million"])
+        for row in json.loads((ROOT / "docs" / "pricing.json").read_text(encoding="utf-8"))
+    }
+    for provider, model in (("gemini", GEMINI_MODEL), ("anthropic", MODEL)):
+        usage = choose(app, provider, provider)["usage"]
+        price_in, price_out = prices[model]
+        cost = (2000 * price_in + 400 * price_out) / 1_000_000
+        assert usage["thinking_tokens"] == 100
+        assert usage["output_tokens"] == 400
+        assert usage["llm_estimated_cost_usd"] == pytest.approx(cost)
+        # Gemini reports thinking on top of its output tokens; Claude includes it.
+        extra = 100 * price_out / 1_000_000 if provider == "gemini" else 0
+        assert usage["llm_estimated_cost_with_thinking_usd"] == pytest.approx(cost + extra)
+
+
+@pytest.mark.parametrize(
+    ("missing", "provider", "default"),
+    [("GEMINI", "gemini", "anthropic"), ("ANTHROPIC", "anthropic", "gemini")],
+)
+def test_provider_without_a_key_is_not_offered_and_rejected(
+    switch, monkeypatch, missing, provider, default
+):
+    app = switch(
+        DOC_AGENT_LLM_PROVIDER=default,
+        DOC_AGENT_LLM_MODEL=MODEL if default == "anthropic" else GEMINI_MODEL,
+    )
+    monkeypatch.setenv(f"{missing}_API_KEY", " ")
+    assert [item["provider"] for item in app.list_providers("s1")] == [default]
+    with pytest.raises(ValueError, match=f"{missing}_API_KEY is missing"):
+        choose(app, provider)
+    assert choose(app, default)["provider"] == default
+
+
+def test_switch_does_not_allow_other_models_or_providers(switch, claude, gemini):
+    app = switch()
+    for provider, model in (
+        ("fake", None),
+        ("unknown", None),
+        ("gemini", "gemini-expensive"),
+        ("anthropic", "claude-expensive"),
+        (None, "claude-expensive"),
+    ):
+        with pytest.raises(ValueError):
+            app.chat("t1", "Hello", provider, model, session_id="s1", unlocked_session="s1")
+    assert claude.calls == gemini.calls == []
+
+
+def test_limits_cover_both_providers_together(switch, claude, gemini):
+    app = switch(DOC_AGENT_MAX_REQUESTS_PER_SESSION="2", DOC_AGENT_MAX_QUESTION_CHARS="100")
+    for provider in ("gemini", "anthropic"):
+        with pytest.raises(UsageLimitError, match="under 100 characters"):
+            choose(app, provider, question="x" * 101)
+        choose(app, provider, provider)
+    calls = len(claude.calls) + len(gemini.calls)
+    for provider in ("gemini", "anthropic"):
+        with pytest.raises(UsageLimitError, match="2 questions per visit"):
+            choose(app, provider, provider)
+    assert len(claude.calls) + len(gemini.calls) == calls
+
+
+def test_summary_limit_covers_both_providers_together(switch, claude, gemini):
+    app = switch(DOC_AGENT_MAX_SUMMARIES_PER_DAY="1")
+    claude.script["route"] = ["summarize"]
+    gemini.intent = "summarize"
+    question = "Summarize the document"
+    assert choose(app, "gemini", "a", question)["answer"] != SUMMARY_LIMIT
+    for provider in ("anthropic", "gemini"):
+        assert choose(app, provider, f"b-{provider}", question)["answer"] == SUMMARY_LIMIT
+
+
+def test_notice_names_both_providers_unless_reworded(switch, monkeypatch):
+    switch()
+    assert load_settings().demo_notice == DEMO_BANNER_MODEL_SWITCH
+    monkeypatch.setenv("DOC_AGENT_DEMO_BANNER_TEXT", "Reworded.")
+    assert load_settings().demo_notice == "Reworded."
+
+
+@pytest.mark.parametrize(("default", "other"), [("anthropic", "gemini"), ("gemini", "anthropic")])
+def test_page_offers_both_models_after_the_password(switch, default, other):
+    pytest.importorskip("streamlit.testing.v1")
+    from streamlit.testing.v1 import AppTest
+
+    models = {"anthropic": MODEL, "gemini": GEMINI_MODEL}
+    switch(DOC_AGENT_LLM_PROVIDER=default, DOC_AGENT_LLM_MODEL=models[default])
+    settings = load_settings()
+    app = shared_app(settings)
+    app._services.store.add("paper.pdf", ["The beam energy was 4 MeV."])
+    at = AppTest.from_file(str(ROOT / "streamlit_app.py"), default_timeout=30).run()
+    assert not at.selectbox  # nothing before the password
+    assert at.main.caption[0].value == DEMO_BANNER_MODEL_SWITCH
+    at.text_input[0].set_value("a-password")
+    at.button[0].click().run()
+    assert not at.exception
+    (selector,) = at.selectbox
+    assert selector.options == [f"gemini / {GEMINI_MODEL}", f"anthropic / {MODEL}"]
+    assert selector.value == default
+
+    for provider in (default, other):
+        at.selectbox[0].set_value(provider).run()
+        at.chat_input[0].set_value("What was the beam energy?").run()
+        assert not at.exception and not at.warning
+        captions = [item.value for item in at.caption]
+        assert f"Model: {provider} / {models[provider]}" in captions
+        details = [text for text in captions if text.startswith("LLM calls")][-1]
+        assert "Estimated cost: $0.0" in details
     app.close()
     app_service._shared_apps.pop(settings)
