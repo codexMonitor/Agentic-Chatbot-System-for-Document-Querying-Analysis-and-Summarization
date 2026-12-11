@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import subprocess
+import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -20,9 +21,9 @@ from doc_agent.nodes._backmatter import drop_back_matter
 from doc_agent.nodes._utils import LLM_UNAVAILABLE
 from doc_agent.nodes.summarize import select_summary_chunks
 from doc_agent.services import Services, build_services
-from doc_agent.services.base import Chunk
+from doc_agent.services.base import Chunk, LLMService
 from doc_agent.services.container import select_chat_settings
-from doc_agent.services.errors import IndexMismatchError, LLMError
+from doc_agent.services.errors import IndexMismatchError, LLMError, ProviderAccessError
 from doc_agent.services.ingestion import LOADERS, load_file_chunks
 from doc_agent.services.llm import ANTHROPIC_MAX_TOKENS
 from doc_agent.services.pricing import attach_costs
@@ -50,6 +51,41 @@ _JUDGE_METRICS = {
 }
 _NODE_LOGGER_NAME = "doc_agent.nodes._utils"
 _REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+class EvaluationAborted(Exception):
+    """The chat provider rejected the first call, so every other call would fail too.
+
+    Deliberately not an `LLMError`: the graph nodes turn those into friendly answers.
+    """
+
+
+class _FirstCallGuard:
+    """Abort the run when the provider rejects the first call (key, credit, model name)."""
+
+    def __init__(self, llm: LLMService) -> None:
+        self._llm = llm
+        self._first = True
+
+    def invoke(self, prompt: str) -> str:
+        first, self._first = self._first, False
+        try:
+            return self._llm.invoke(prompt)
+        except LLMError as error:
+            if first and _is_rejected(error):
+                raise EvaluationAborted(
+                    "Evaluation aborted: the first LLM call was rejected, so no results were "
+                    f"saved. {error}"
+                ) from error
+            raise
+
+
+def _is_rejected(error: LLMError) -> bool:
+    """True for access errors and other client errors, such as an unknown model (404)."""
+    cause = error.__cause__
+    status = getattr(cause, "status_code", None) or getattr(cause, "code", None)
+    client_error = isinstance(status, int) and 400 <= status < 500
+    return isinstance(error, ProviderAccessError) or (client_error and not error.retryable)
 
 
 @dataclass(frozen=True)
@@ -324,7 +360,9 @@ def run_evaluation(
             "--docs; they can be retrieved and summarized. Use a fresh DOC_AGENT_PERSIST_DIR."
         )
     graph = build_graph(
-        Services(llm=services.llm, store=services.store), settings, memory_checkpointer()
+        Services(llm=_FirstCallGuard(services.llm), store=services.store),
+        settings,
+        memory_checkpointer(),
     )
 
     timing_handler = _NodeTimingHandler()
@@ -557,8 +595,6 @@ def _rescore_main(argv: list[str]) -> int:
 def main(argv: list[str] | None = None) -> int:
     """Parse evaluation or rescore arguments and dispatch the requested operation."""
     if argv is None:
-        import sys
-
         argv = sys.argv[1:]
     if argv and argv[0] == "rescore":
         return _rescore_main(argv[1:])
@@ -617,15 +653,19 @@ def main(argv: list[str] | None = None) -> int:
         services = build_services(settings)
     except (OSError, ValueError, LLMError, IndexMismatchError) as error:
         parser.error(str(error))
-    run_evaluation(
-        args.dataset,
-        args.docs,
-        settings,
-        services=services,
-        out_path=args.out,
-        include_summarize=args.include_summarize,
-        limit=args.limit,
-        ids=args.ids,
-        judge=args.judge,
-    )
+    try:
+        run_evaluation(
+            args.dataset,
+            args.docs,
+            settings,
+            services=services,
+            out_path=args.out,
+            include_summarize=args.include_summarize,
+            limit=args.limit,
+            ids=args.ids,
+            judge=args.judge,
+        )
+    except EvaluationAborted as error:
+        print(error, file=sys.stderr)
+        return 1
     return 0
