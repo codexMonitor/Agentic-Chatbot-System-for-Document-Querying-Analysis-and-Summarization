@@ -184,7 +184,7 @@ def test_host_requirements_cover_every_package_the_demo_imports():
         if module in owners and not host & {normal(name) for name in owners[module]}
     }
     # Not used on the host.
-    assert missing - {"chromadb", "anthropic"} == set()
+    assert missing - {"chromadb"} == set()
 
 
 # --- slow, rate-limited and failing embeddings ---

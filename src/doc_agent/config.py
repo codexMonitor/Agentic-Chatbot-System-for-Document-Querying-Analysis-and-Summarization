@@ -70,7 +70,8 @@ class Settings:
     demo_seed_documents: tuple[str, ...] = ("2611.13436v1.pdf",)
     # The notice shown to every demo visitor.
     demo_banner_text: str = (
-        "Please don't enter private information. Questions are sent to the Gemini API."
+        "Please don't enter private information. Questions are sent to the Anthropic API; "
+        "uploaded documents are also sent to the Gemini API for embeddings (free tier)."
     )
     # Optional UI password; empty leaves the UI open. Hidden from repr.
     app_password: str = field(default="", repr=False)
@@ -167,11 +168,16 @@ def load_settings() -> Settings:
         "DOC_AGENT_SUMMARIZE_SKIP_REFERENCES",
         env.get("DOC_AGENT_SUMMARIZE_SKIP_REFERENCES", str(defaults.summarize_skip_references)),
     )
+    llm_provider = env.get("DOC_AGENT_LLM_PROVIDER", defaults.llm_provider)
+    llm_model = env.get("DOC_AGENT_LLM_MODEL", defaults.llm_model)
+    # DOC_AGENT_LLM_MODEL also names the Claude model, unless it still holds another provider's.
+    claude_in_llm_model = llm_provider == "anthropic" and llm_model.startswith("claude")
+    default_claude = llm_model if claude_in_llm_model else defaults.anthropic_model
     return Settings(
         log_level=env.get("DOC_AGENT_LOG_LEVEL", defaults.log_level),
-        llm_provider=env.get("DOC_AGENT_LLM_PROVIDER", defaults.llm_provider),
-        llm_model=env.get("DOC_AGENT_LLM_MODEL", defaults.llm_model),
-        anthropic_model=env.get("DOC_AGENT_ANTHROPIC_MODEL", defaults.anthropic_model),
+        llm_provider=llm_provider,
+        llm_model=llm_model,
+        anthropic_model=env.get("DOC_AGENT_ANTHROPIC_MODEL", default_claude),
         embedding_provider=env.get("DOC_AGENT_EMBEDDING_PROVIDER", defaults.embedding_provider),
         embedding_model=env.get("DOC_AGENT_EMBEDDING_MODEL", defaults.embedding_model),
         vector_store=env.get("DOC_AGENT_VECTOR_STORE", defaults.vector_store),

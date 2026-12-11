@@ -82,7 +82,7 @@ The complete settings and placeholder values are in [.env.example](.env.example)
 | Variables | Purpose |
 |---|---|
 | `DOC_AGENT_LLM_PROVIDER`, `DOC_AGENT_LLM_MODEL`, `GEMINI_API_KEY` | Select Gemini chat and its model and key, or use `fake` offline. |
-| `DOC_AGENT_ANTHROPIC_MODEL`, `ANTHROPIC_API_KEY` | Configure optional Anthropic chat. |
+| `DOC_AGENT_ANTHROPIC_MODEL`, `ANTHROPIC_API_KEY` | Configure optional Anthropic chat. With `DOC_AGENT_LLM_PROVIDER=anthropic`, a Claude name in `DOC_AGENT_LLM_MODEL` also works if `DOC_AGENT_ANTHROPIC_MODEL` is not set. |
 | `DOC_AGENT_EMBEDDING_PROVIDER`, `DOC_AGENT_EMBEDDING_MODEL` | Select Gemini embeddings or the offline `fake` embedder. |
 | `DOC_AGENT_VECTOR_STORE`, `DOC_AGENT_PERSIST_DIR` | Select `memory`, `chroma`, or `supabase`; Chroma stores local data in the persistence directory. |
 | `SUPABASE_URL`, `SUPABASE_API_KEY` | Supabase project URL and server-side secret key when using Supabase. |
@@ -109,7 +109,8 @@ mix existing vectors with the new model.
 ## Hosting
 
 This publishes a read-only demo on Streamlit Community Cloud: visitors ask about documents you loaded
-beforehand. You can also [allow uploads](#optional-allow-uploads) behind a password. [ADR-0021](docs/adr/0021-read-only-public-demo.md) explains the design and its risks.
+beforehand. You can also [allow uploads](#optional-allow-uploads) behind a password. Claude writes the
+answers and summaries; Gemini creates the embeddings. [ADR-0021](docs/adr/0021-read-only-public-demo.md) explains the design and its risks.
 
 ### Try it locally first
 
@@ -134,7 +135,7 @@ $env:DOC_AGENT_DEMO_MODE = "true"
 & "$repo\.venv\Scripts\streamlit.exe" run "$repo\streamlit_app.py" --server.address localhost
 ```
 
-The model selector must show `fake / default`. Ask for a summary twice to see the summary limit, and
+The sidebar must show `fake / default` under Model. Ask for a summary twice to see the summary limit, and
 a sixth question to see the session limit. Close the window afterwards to discard the settings.
 
 ### 1. Prepare the accounts
@@ -142,10 +143,12 @@ a sixth question to see the session limit. Close the window afterwards to discar
 1. **Supabase:** create a new project used only for this demo. Its secret key gives full access, so
    never use a project that holds other data. In the SQL editor, run all of
    [docs/supabase.sql](docs/supabase.sql). Copy the project URL and a server-side secret key.
-2. **Gemini:** create an API key used only for this demo. Set a spending limit or budget alert on
+2. **Gemini:** create an API key used only for this demo. It is always needed, because it creates the
+   embeddings for documents and questions. Set a spending limit or budget alert on
    every key that has billing enabled; a project without billing cannot be charged.
-3. **Anthropic:** do nothing. `ANTHROPIC_API_KEY` must **not** be added to the host, so Claude is not
-   offered.
+3. **Anthropic:** in the Claude Console, create an API key used only for this demo, preferably in its
+   own workspace, and set a spend limit. Claude answers and summarizes, so visitors spend your credit.
+   To use Gemini instead, skip this and follow [Change the model](#optional-change-the-model).
 
 ### 2. Load the documents from your computer
 
@@ -222,6 +225,20 @@ To turn uploads off, set `DOC_AGENT_DEMO_ALLOW_UPLOADS = "false"` and reboot. De
 not enough until the app restarts. Keep the password if you want the demo to stay private. Documents
 already uploaded stay in Supabase and remain visible, so delete them in the app first.
 
+### Optional: change the model
+
+Visitors cannot choose the model: the sidebar only shows the one set in **Secrets**. Edit these lines,
+then save and reboot the app.
+
+| Model | `DOC_AGENT_LLM_PROVIDER` | `DOC_AGENT_LLM_MODEL` | Key |
+|---|---|---|---|
+| Claude | `"anthropic"` | `"claude-haiku-5-5"` | `ANTHROPIC_API_KEY` |
+| Gemini | `"gemini"` | `"gemini-3.5-flash-lite"` | `GEMINI_API_KEY` |
+
+Leave the embedding settings and `GEMINI_API_KEY` in place either way; the documents do not need to be
+loaded again. With Gemini, also set `DOC_AGENT_DEMO_BANNER_TEXT`, because the default notice names
+Anthropic.
+
 ### If an upload fails
 
 The page shows the reason. For details, open the app as its owner, choose **Manage app** in the
@@ -251,8 +268,8 @@ doc_agent.services.uploads: upload failed: error=LLMError cause=ClientError stag
 
 ### Take it down or replace the keys
 
-- **Take it down:** delete the app from its menu on share.streamlit.io, delete the demo's Gemini key,
-  then delete the Supabase demo project.
+- **Take it down:** delete the app from its menu on share.streamlit.io, delete the demo's Gemini and
+  Anthropic keys, then delete the Supabase demo project.
 - **Replace a key:** create the new key, put it in the app's Secrets, reboot the app, check that it
   answers, then delete the old key. If a key has leaked, delete the old one first.
 

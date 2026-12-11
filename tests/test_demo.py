@@ -40,7 +40,10 @@ from doc_agent.ui.app import InProcessClient, create_client
 
 ROOT = Path(__file__).parents[1]
 ENTRY = ROOT / "streamlit_app.py"
-BANNER = "Please don't enter private information. Questions are sent to the Gemini API."
+BANNER = (
+    "Please don't enter private information. Questions are sent to the Anthropic API; uploaded "
+    "documents are also sent to the Gemini API for embeddings (free tier)."
+)
 
 
 class CountingLLM(FakeLLM):
@@ -384,16 +387,6 @@ def test_summary_cap_stops_before_any_summarize_call(demo):
 
     env.clock.time += timedelta(days=1)
     assert ask(env.app, "s2", "d", "Summarize the document")["answer"] != SUMMARY_LIMIT
-
-
-def test_summary_cap_also_covers_another_selected_provider(demo, monkeypatch):
-    env = demo(max_summaries_per_day=0)
-    other = CountingLLM()
-    monkeypatch.setenv("GEMINI_API_KEY", "placeholder")
-    monkeypatch.setattr(app_service, "_make_llm", lambda settings: other)
-    result = env.app.chat("t1", "Summarize the document", "gemini", "model", session_id="s1")
-    assert result["answer"] == SUMMARY_LIMIT
-    assert other.tasks == ["route"]
 
 
 def test_concurrency_cap_is_friendly_and_frees_the_slot(demo):
@@ -747,7 +740,7 @@ def test_entry_file_runs_without_keys_or_packages_missing_on_the_host(clean_env,
     pytest.importorskip("streamlit")
     code = f"""
 import sys, socket, runpy
-for name in ("chromadb", "anthropic", "fastapi", "pypdf", "docx", "openpyxl"):
+for name in ("chromadb", "fastapi"):
     sys.modules[name] = None
 def refuse(*args, **kwargs):
     raise AssertionError("network used")
@@ -766,12 +759,19 @@ def test_streamlit_secrets_override_the_environment_and_are_optional(clean_env):
     module = load_module(ENTRY)
     clean_env.setenv("DOC_AGENT_MAX_REQUESTS_PER_DAY", "9")
     clean_env.setenv("UNRELATED", "kept")
-    secrets = {"DOC_AGENT_DEMO_MODE": True, "GEMINI_API_KEY": "placeholder", "UNRELATED": "no"}
+    secrets = {
+        "DOC_AGENT_DEMO_MODE": True,
+        "DOC_AGENT_DEMO_SEED_DOCUMENTS": "",
+        "ANTHROPIC_API_KEY": "placeholder",
+        "GEMINI_API_KEY": "placeholder",
+        "UNRELATED": "no",
+    }
     clean_env.setattr(streamlit, "secrets", secrets)
     module.load_secrets()
     assert load_settings().demo_mode is True
     assert load_settings().max_requests_per_day == 9
-    assert os.environ["GEMINI_API_KEY"] == "placeholder"
+    assert load_settings().demo_seed_documents == ()
+    assert os.environ["GEMINI_API_KEY"] == os.environ["ANTHROPIC_API_KEY"] == "placeholder"
     assert os.environ["UNRELATED"] == "kept"
 
     class NoSecrets:
@@ -789,21 +789,34 @@ def test_host_requirements_match_the_lock_file_and_skip_unused_packages():
 
     host, lock = pins("requirements.txt"), pins("requirements.lock")
     assert host.items() <= lock.items()
-    assert not {"chromadb", "anthropic", "fastapi"} & host.keys()
+    assert {"anthropic", "pypdf", "python-docx", "openpyxl"} <= host.keys()
+    assert not {"chromadb", "fastapi"} & host.keys()
 
 
-def test_secrets_example_is_valid_and_offers_no_claude(clean_env):
+def test_secrets_example_matches_the_settings(clean_env):
     tomllib = pytest.importorskip("tomllib")
     text = (ROOT / ".streamlit" / "secrets.toml.example").read_text(encoding="utf-8")
     values = tomllib.loads(text)
-    assert "ANTHROPIC_API_KEY" not in values
+    module = load_module(ENTRY)
+    # Every setting shown, commented out or not, must exist; every other name must be copied.
+    documented = (ROOT / ".env.example").read_text(encoding="utf-8")
+    for name in re.findall(r"^(?:# )?([A-Z_]+) = ", text, re.MULTILINE):
+        assert f"\n{name}=" in documented
+        assert name.startswith("DOC_AGENT_") or name in module._SECRET_NAMES
     for name, value in values.items():
         clean_env.setenv(name, value)
     settings = load_settings()
     assert settings.demo_mode is True
     assert settings.vector_store == "supabase"
     assert settings.demo_allow_uploads is False
+    assert settings.demo_seed_documents == Settings().demo_seed_documents
+    assert settings.llm_provider == "anthropic"
+    assert settings.anthropic_model == "claude-haiku-5-5"
+    assert settings.embedding_provider == "gemini"
+    assert settings.embedding_model == "gemini-embedding-001"
+    assert all(values[name].startswith("your-") for name in values if name.endswith("_KEY"))
     assert '# DOC_AGENT_DEMO_ALLOW_UPLOADS = "true"' in text
+    assert f'# DOC_AGENT_DEMO_BANNER_TEXT = "{settings.demo_banner_text}"' in text
 
 
 # --- seeding ---

@@ -50,6 +50,9 @@ def available_chat_providers(settings: Settings) -> list[dict[str, str]]:
         elif os.environ.get(f"{name.upper()}_API_KEY", "").strip():
             model = settings.anthropic_model if name == "anthropic" else settings.llm_model
             providers.append({"provider": name, "model": model})
+    if settings.demo_mode:
+        # Demo visitors use the owner's choice, because it decides which account pays.
+        return [item for item in providers if item["provider"] == settings.llm_provider]
     return providers
 
 
@@ -58,6 +61,8 @@ def select_chat_settings(settings: Settings, provider: str | None, model: str | 
     selected = provider or settings.llm_provider
     if selected not in LLM_PROVIDERS:
         raise ValueError(f"Unknown provider '{selected}'.")
+    if settings.demo_mode and (selected != settings.llm_provider or model is not None):
+        raise ValueError("The model cannot be changed in the public demo.")
     key_name = None if selected == "fake" else f"{selected.upper()}_API_KEY"
     if key_name and not os.environ.get(key_name, "").strip():
         raise ValueError(f"{selected} provider not configured: {key_name} is missing.")

@@ -1,7 +1,8 @@
 # Dependencies of the hosted demo only (Streamlit Community Cloud reads this file).
 # For local use install the project instead: pip install -e ".[dev,ui]"
 # Versions match requirements.lock. Left out on purpose because the demo never imports them:
-# chromadb, anthropic, and fastapi. Uploads need the document readers pypdf, python-docx and openpyxl.
+# chromadb and fastapi. Uploads need the document readers pypdf, python-docx and openpyxl.
+anthropic==0.125.0
 google-genai==3.3.0
 httpx==0.28.1
 langchain-core==1.8.0

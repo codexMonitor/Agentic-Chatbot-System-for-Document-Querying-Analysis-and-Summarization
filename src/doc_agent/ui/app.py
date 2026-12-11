@@ -208,9 +208,14 @@ class InProcessClient:
     def _call(self, operation: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
         try:
             return operation(*args, **kwargs)
+        except ProviderRequestError as error:
+            if self._session_id is None:
+                raise UIClientError(str(error)) from error
+            # A key or billing problem: only the owner can act on it.
+            logger.error("demo request failed: %s", mask_secrets(str(error)))
+            raise UIClientError(DEMO_UNAVAILABLE) from error
         except (
             ValueError,
-            ProviderRequestError,
             DemoModeError,
             UsageLimitError,
             UploadError,
@@ -296,7 +301,14 @@ def _show_message(st: Any, message: dict[str, Any]) -> None:
         usage = message.get("usage")
         if role == "assistant" and usage:
             cost = usage.get("estimated_cost_usd")
-            cost_text = f"${cost:.6f}" if isinstance(cost, int | float) else "unavailable"
+            llm_cost = usage.get("llm_estimated_cost_usd")
+            if isinstance(cost, int | float):
+                cost_text = f"${cost:.6f}"
+            elif isinstance(llm_cost, int | float):
+                # Gemini does not always report the tokens used for embeddings.
+                cost_text = f"${llm_cost:.6f} (without embeddings)"
+            else:
+                cost_text = "unavailable"
             input_tokens = usage.get("input_tokens")
             output_tokens = usage.get("output_tokens")
             tokens_text = (
@@ -429,7 +441,10 @@ def main(client: Client | None = None) -> None:
         except UIClientError as error:
             st.error(str(error))
             providers = []
-        if providers:
+        if providers and demo:
+            selected_provider = providers[0]["provider"]
+            st.caption(f"{selected_provider} / {providers[0]['model'] or 'default'}")
+        elif providers:
             selected_provider = st.selectbox(
                 "Chat provider",
                 options=[item["provider"] for item in providers],
