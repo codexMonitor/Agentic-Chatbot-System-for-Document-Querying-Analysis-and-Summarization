@@ -30,9 +30,18 @@ sample ratio 1.0 → 0.5: cov 3 / acc 5 / read 4 (no errors, but omits 650 nm, 1
 
 ## LLM comparison (T5.8)
 
-Copy the numbers from `docs/llm-comparison.md`, generated from real runs (see the README). Replace
-the placeholder row; use one row per model.
+Numbers are copied from the result files in `eval/results/` and from
+[llm-comparison.md](llm-comparison.md). Gemini is the reference, so its rows have no "before".
+Both models ran on commit `52759d9` with the same documents and settings. No hypothesis was recorded
+before the runs, so that column states the question being tested. Cost is an estimate for the chat
+LLM only.
 
-| Date | Provider / model | Questions | Intent accuracy | Key facts: answer | Median latency (ms) | LLM calls | Tokens (input/output) | Cost, LLM only (USD) | Notes |
-|---|---|---|---:|---:|---:|---:|---:|---:|---|
-| _YYYY-MM-DD_ | _provider / model_ | _QA and analysis, or summary_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ |
+| Date | Change | Hypothesis | Metrics before (Gemini) | Metrics after | Decision |
+|---|---|---|---|---|---|
+| 2026-12-11 | QA and analysis (14 questions): gemini / `gemini-3.5-flash-lite` (`llm-gemini.json`) | Reference run | none (reference) | intent 0.857; key facts: answer 0.936, context 0.962; invalid citations 0.000; median latency 1,705 ms; 29 calls; tokens 16,517 / 2,326; $0.010770 | reference |
+| 2026-12-11 | QA and analysis (14 questions): anthropic / `claude-haiku-5-5` (`llm-claude.json`) | Does Claude match Gemini on quality and cost? | intent 0.857; key facts: answer 0.936, context 0.962; invalid citations 0.000; median latency 1,705 ms; 29 calls; tokens 16,517 / 2,326; $0.010770 | intent 0.857; key facts: answer 0.962 (+1 fact, within noise), context 0.962; invalid citations 0.000; median latency 3,221 ms; 28 calls; tokens 23,114 / 9,812 (4,200 thinking); $0.007217 | no default changed; Claude stays selectable |
+| 2026-12-11 | Summary (1 question): gemini / `gemini-3.5-flash-lite` (`llm-summary-gemini.json`) | Reference run | none (reference) | 92 calls (9 retries); tokens 29,534 / 8,587; latency 303,080 ms; 0 failed chunks; $0.030328; quality not rated | reference |
+| 2026-12-11 | Summary (1 question): anthropic / `claude-haiku-5-5` (`llm-summary-claude.json`) | Does Claude match Gemini on cost and calls? | 92 calls (9 retries); tokens 29,534 / 8,587; latency 303,080 ms; 0 failed chunks; $0.030328; quality not rated | 83 calls (0 retries); tokens 48,491 / 39,313 (21,703 thinking); latency 114,624 ms; 0 failed chunks; $0.024506; quality not rated | no default changed; rate both summaries first |
+
+These are single runs, and the latencies are not comparable. See the caveats in
+[ADR-0020](adr/0020-llm-comparison-method.md#result).
