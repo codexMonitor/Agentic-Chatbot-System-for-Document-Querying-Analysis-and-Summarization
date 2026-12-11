@@ -469,6 +469,7 @@ LIMITS = {
 
 DEMO_SETTINGS = (
     "ALLOW_UPLOADS",
+    "ALLOW_MODEL_SWITCH",
     "MAX_UPLOAD_MB",
     "MAX_UPLOADED_DOCUMENTS",
     "SEED_DOCUMENTS",
@@ -508,6 +509,8 @@ def test_demo_settings_defaults_overrides_and_documentation(clean_env):
     assert "DOC_AGENT_DEMO_BANNER_TEXT=\n" in example
     for line in (
         "DOC_AGENT_DEMO_ALLOW_UPLOADS=false",
+        "DOC_AGENT_DEMO_ALLOW_MODEL_SWITCH=false",
+        f"DOC_AGENT_GEMINI_MODEL={settings.gemini_model}",
         "DOC_AGENT_DEMO_MAX_UPLOAD_MB=5",
         "DOC_AGENT_DEMO_MAX_UPLOADED_DOCUMENTS=5",
         "DOC_AGENT_DEMO_SEED_DOCUMENTS=2611.13436v1.pdf",
@@ -798,17 +801,23 @@ def test_secrets_example_matches_the_settings(clean_env):
     text = (ROOT / ".streamlit" / "secrets.toml.example").read_text(encoding="utf-8")
     values = tomllib.loads(text)
     module = load_module(ENTRY)
-    # Every setting shown, commented out or not, must exist; every other name must be copied.
+    # Every setting shown, commented out or not, must exist. Names that the entry file does not copy
+    # are LangSmith's, which reads them from the environment, where Streamlit puts every secret.
     documented = (ROOT / ".env.example").read_text(encoding="utf-8")
     for name in re.findall(r"^(?:# )?([A-Z_]+) = ", text, re.MULTILINE):
-        assert f"\n{name}=" in documented
-        assert name.startswith("DOC_AGENT_") or name in module._SECRET_NAMES
+        assert re.search(rf"^(?:# )?{name}=", documented, re.MULTILINE)
+        assert name.startswith(("DOC_AGENT_", "LANGSMITH_")) or name in module._SECRET_NAMES
+    # A second line, even commented out, invites a duplicate that makes the file unreadable.
+    assert len(re.findall(r"^(?:# )?LANGSMITH_TRACING = ", text, re.MULTILINE)) == 1
+    assert values["LANGSMITH_TRACING"] == "false"
     for name, value in values.items():
         clean_env.setenv(name, value)
     settings = load_settings()
     assert settings.demo_mode is True
     assert settings.vector_store == "supabase"
     assert settings.demo_allow_uploads is False
+    assert settings.demo_allow_model_switch is False
+    assert '# DOC_AGENT_DEMO_ALLOW_MODEL_SWITCH = "true"' in text
     assert settings.demo_seed_documents == Settings().demo_seed_documents
     assert settings.llm_provider == "anthropic"
     assert settings.anthropic_model == "claude-haiku-5-5"

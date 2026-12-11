@@ -49,6 +49,10 @@ DEMO_UPLOADS_NEED_PASSWORD = (
     "DOC_AGENT_DEMO_ALLOW_UPLOADS is ignored because DOC_AGENT_APP_PASSWORD is not set: "
     "uploads stay turned off."
 )
+DEMO_SWITCH_NEEDS_PASSWORD = (
+    "DOC_AGENT_DEMO_ALLOW_MODEL_SWITCH is ignored because DOC_AGENT_APP_PASSWORD is not set: "
+    "visitors cannot choose the model."
+)
 DEMO_SEED_PROTECTED = "The sample documents cannot be replaced or deleted."
 DEMO_NOT_READY = "The demo is not ready yet: its sample documents have not been loaded."
 DEMO_UPLOAD_FIRST = (
@@ -91,6 +95,8 @@ class DocAgentApp:
         self._limiter = services.limiter if settings.demo_mode else None
         if settings.demo_uploads_need_password:
             logger.warning(DEMO_UPLOADS_NEED_PASSWORD)
+        if settings.demo_model_switch_needs_password:
+            logger.warning(DEMO_SWITCH_NEEDS_PASSWORD)
         self._demo_lock = threading.Lock()
         # Held for a whole upload or deletion, so that simultaneous uploads cannot pass the cap.
         self._demo_change_lock = threading.Lock()
@@ -259,9 +265,9 @@ class DocAgentApp:
             finally:
                 self._forget_demo_documents()
 
-    def list_providers(self) -> list[dict[str, str]]:
+    def list_providers(self, unlocked_session: str | None = None) -> list[dict[str, str]]:
         """Return configured chat provider choices without exposing credentials."""
-        return available_chat_providers(self._settings)
+        return available_chat_providers(self._settings, unlocked=bool(unlocked_session))
 
     def chat(
         self,
@@ -270,16 +276,20 @@ class DocAgentApp:
         provider: str | None = None,
         model: str | None = None,
         session_id: str | None = None,
+        unlocked_session: str | None = None,
     ) -> dict[str, Any]:
         """Run one graph turn and return its answer, citations and measured usage.
 
-        Demo mode requires the visitor's `session_id` and enforces the usage limits.
+        Demo mode requires the visitor's `session_id` and enforces the usage limits. Choosing
+        another provider there also requires `unlocked_session`, as uploads do.
         """
         if not thread_id.strip():
             raise ValueError("thread_id must not be empty")
         if not message.strip():
             raise ValueError("message must not be empty")
-        selected = select_chat_settings(self._settings, provider, model)
+        selected = select_chat_settings(
+            self._settings, provider, model, unlocked=bool(unlocked_session)
+        )
         if self._limiter is None:
             return self._run_turn(thread_id, message, selected)
         if not session_id:

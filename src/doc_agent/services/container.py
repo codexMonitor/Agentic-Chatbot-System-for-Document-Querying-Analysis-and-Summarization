@@ -39,8 +39,12 @@ def _make_llm(settings: Settings) -> LLMService:
     return _lookup(LLM_PROVIDERS, settings.llm_provider, "LLM provider")(settings)
 
 
-def available_chat_providers(settings: Settings) -> list[dict[str, str]]:
-    """List providers configured by the current environment and settings."""
+def available_chat_providers(settings: Settings, unlocked: bool = False) -> list[dict[str, str]]:
+    """List providers configured by the current environment and settings.
+
+    `unlocked` says that a demo visitor entered the password; the demo lists only the owner's
+    choice of provider unless the owner lets such visitors choose.
+    """
     providers = []
     names = sorted(LLM_PROVIDERS, key=lambda name: (name != "gemini", name))
     for name in names:
@@ -48,21 +52,28 @@ def available_chat_providers(settings: Settings) -> list[dict[str, str]]:
             if settings.llm_provider == "fake":
                 providers.append({"provider": name, "model": ""})
         elif os.environ.get(f"{name.upper()}_API_KEY", "").strip():
-            model = settings.anthropic_model if name == "anthropic" else settings.llm_model
-            providers.append({"provider": name, "model": model})
-    if settings.demo_mode:
+            providers.append({"provider": name, "model": settings.chat_model(name)})
+    if settings.demo_mode and not (unlocked and settings.demo_model_switch_enabled):
         # Demo visitors use the owner's choice, because it decides which account pays.
         return [item for item in providers if item["provider"] == settings.llm_provider]
     return providers
 
 
-def select_chat_settings(settings: Settings, provider: str | None, model: str | None) -> Settings:
-    """Return settings for a requested provider/model after validating its configuration."""
+def select_chat_settings(
+    settings: Settings, provider: str | None, model: str | None, unlocked: bool = False
+) -> Settings:
+    """Return settings for a requested provider/model after validating its configuration.
+
+    In the demo, only an `unlocked` visitor may change the provider, and only if the owner allows
+    it. The model name is always the owner's, because it decides the price.
+    """
     selected = provider or settings.llm_provider
     if selected not in LLM_PROVIDERS:
         raise ValueError(f"Unknown provider '{selected}'.")
     if settings.demo_mode and (selected != settings.llm_provider or model is not None):
-        raise ValueError("The model cannot be changed in the public demo.")
+        may_switch = unlocked and settings.demo_model_switch_enabled and selected != "fake"
+        if model is not None or not may_switch:
+            raise ValueError("The model cannot be changed in the public demo.")
     key_name = None if selected == "fake" else f"{selected.upper()}_API_KEY"
     if key_name and not os.environ.get(key_name, "").strip():
         raise ValueError(f"{selected} provider not configured: {key_name} is missing.")
@@ -71,6 +82,8 @@ def select_chat_settings(settings: Settings, provider: str | None, model: str | 
     changes = {"llm_provider": selected}
     if model is not None:
         changes["anthropic_model" if selected == "anthropic" else "llm_model"] = model
+    elif selected == "gemini":
+        changes["llm_model"] = settings.chat_model(selected)
     return replace(settings, **changes)
 
 

@@ -92,6 +92,8 @@ The complete settings and placeholder values are in [.env.example](.env.example)
 | `DOC_AGENT_MAX_REQUESTS_PER_SESSION`, `DOC_AGENT_MAX_REQUESTS_PER_DAY`, `DOC_AGENT_MAX_SUMMARIES_PER_DAY`, `DOC_AGENT_MAX_CONCURRENT_REQUESTS`, `DOC_AGENT_MAX_QUESTION_CHARS` | Demo usage limits: 30, 300, 5, 2 and 1000. No effect outside demo mode. |
 | `DOC_AGENT_DEMO_ALLOW_UPLOADS` | Lets demo visitors who enter the password upload documents; off by default, and ignored without `DOC_AGENT_APP_PASSWORD`. |
 | `DOC_AGENT_DEMO_MAX_UPLOAD_MB`, `DOC_AGENT_DEMO_MAX_UPLOADED_DOCUMENTS` | Demo upload limits: 5 MB per file and 5 uploaded documents. |
+| `DOC_AGENT_DEMO_ALLOW_MODEL_SWITCH` | Lets demo visitors who enter the password choose the model; off by default, and ignored without `DOC_AGENT_APP_PASSWORD`. |
+| `DOC_AGENT_GEMINI_MODEL` | Gemini model offered next to Claude when `DOC_AGENT_LLM_MODEL` holds a Claude name: `gemini-3.5-flash-lite`. |
 | `DOC_AGENT_DEMO_UPLOAD_TIMEOUT_SECONDS` | Time allowed for one demo upload, including waits for rate limits: 240 seconds. |
 | `DOC_AGENT_DEMO_SEED_DOCUMENTS` | Pre-loaded demo documents that visitors cannot replace or delete, separated by semicolons. Absent: `2611.13436v1.pdf` is protected. Empty: nothing is protected. |
 | `DOC_AGENT_DEMO_BANNER_TEXT` | Rewords the one-line notice shown to demo visitors; empty uses the default. |
@@ -214,6 +216,11 @@ you change that in step 2.
    | `DOC_AGENT_DEMO_SEED_DOCUMENTS = "a.pdf;b.pdf"` | Only the documents listed. |
 
    Documents that are not protected count towards the limit of 5 uploaded documents.
+   To check: a protected document has no delete button. Do not comment the line out to protect
+   nothing: a line starting with `#` counts as no line.
+
+   For a local run, use `"none.pdf"` instead of the empty value: in PowerShell,
+   `$env:DOC_AGENT_DEMO_SEED_DOCUMENTS = ""` removes the variable.
 3. Save and reboot the app from its menu on share.streamlit.io.
 
 While the store holds no documents, the page asks visitors to upload one.
@@ -227,8 +234,8 @@ already uploaded stay in Supabase and remain visible, so delete them in the app 
 
 ### Optional: change the model
 
-Visitors cannot choose the model: the sidebar only shows the one set in **Secrets**. Edit these lines,
-then save and reboot the app.
+Unless you [allow a choice](#optional-let-visitors-choose-the-model), the sidebar only shows the model
+set in **Secrets**. To change it, edit these lines, then save and reboot the app.
 
 | Model | `DOC_AGENT_LLM_PROVIDER` | `DOC_AGENT_LLM_MODEL` | Key |
 |---|---|---|---|
@@ -238,6 +245,48 @@ then save and reboot the app.
 Leave the embedding settings and `GEMINI_API_KEY` in place either way; the documents do not need to be
 loaded again. With Gemini, also set `DOC_AGENT_DEMO_BANNER_TEXT`, because the default notice names
 Anthropic.
+
+### Optional: let visitors choose the model
+
+Visitors who enter the password then get the same selector as in local use. It offers Claude if
+`ANTHROPIC_API_KEY` is set and Gemini if `GEMINI_API_KEY` is set, and starts on
+`DOC_AGENT_LLM_PROVIDER`.
+
+1. Set a spend limit on **both** keys (or keep the Gemini project without billing), because visitors
+   can now spend on either. The usage limits count questions for both models together.
+2. Add these lines to **Secrets**, then save and reboot the app. Without a password, the second line is
+   ignored and the log says so.
+
+   ```toml
+   DOC_AGENT_APP_PASSWORD = "choose-a-long-password"
+   DOC_AGENT_DEMO_ALLOW_MODEL_SWITCH = "true"
+   ```
+
+With `DOC_AGENT_LLM_MODEL = "claude-haiku-5-5"`, Gemini uses `gemini-3.5-flash-lite`; set
+`DOC_AGENT_GEMINI_MODEL` to use another. The default notice then names both services. To turn the
+choice off, set `DOC_AGENT_DEMO_ALLOW_MODEL_SWITCH = "false"` and reboot.
+
+### Optional: trace with LangSmith
+
+Use this only while you are the only user. **While tracing is on, questions, retrieved passages and
+the text of uploaded documents are sent to LangSmith. API keys are the only thing masked.** The notice
+on the page does not mention LangSmith, so turn tracing off again before you share the URL.
+
+1. In **Secrets**, change the existing `LANGSMITH_TRACING` line and add the others below it:
+
+   ```toml
+   LANGSMITH_TRACING = "true"
+   LANGSMITH_API_KEY = "your-langsmith-api-key-here"
+   LANGSMITH_PROJECT = "doc-agent"
+   ```
+
+   Keep the quotes around `"true"`. Have only one `LANGSMITH_TRACING` line: a repeated name makes all
+   the secrets unreadable. If your LangSmith account is in the EU region, also add
+   `LANGSMITH_ENDPOINT = "https://eu.api.smith.langchain.com"`.
+2. Save and reboot the app.
+
+To turn it off, set `LANGSMITH_TRACING = "false"` and reboot. Traces already sent stay in LangSmith
+until you delete them there.
 
 ### If an upload fails
 

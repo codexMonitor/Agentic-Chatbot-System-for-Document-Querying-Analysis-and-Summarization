@@ -194,7 +194,7 @@ class InProcessClient:
 
     A `session_id` marks a public demo visitor: it is passed to the calls that are isolated per
     session, and unexpected errors are hidden from the visitor. `unlocked` says that the visitor
-    entered the password, which the facade requires for uploads and deletions.
+    entered the password, which the facade requires for uploads, deletions and choosing the model.
     """
 
     def __init__(
@@ -244,13 +244,14 @@ class InProcessClient:
         self, thread_id: str, message: str, provider: str | None = None, model: str | None = None
     ) -> dict[str, Any]:
         """Run a chat turn through the application facade."""
+        session = {**self._session, **self._unlocked}
         if provider is None and model is None:
-            return self._call(self._app.chat, thread_id, message, **self._session)
-        return self._call(self._app.chat, thread_id, message, provider, model, **self._session)
+            return self._call(self._app.chat, thread_id, message, **session)
+        return self._call(self._app.chat, thread_id, message, provider, model, **session)
 
     def list_providers(self) -> list[dict[str, str]]:
         """Return provider choices from the application facade."""
-        return self._call(self._app.list_providers)
+        return self._call(self._app.list_providers, **self._unlocked)
 
     def list_threads(self) -> list[dict[str, Any]]:
         """Return saved conversation summaries from the application facade."""
@@ -393,16 +394,23 @@ def main(client: Client | None = None) -> None:
 
     demo = settings.demo_mode
     if demo:
-        notice = settings.demo_banner_text
+        notice = settings.demo_notice
         st.caption(f"{notice} {DEMO_UPLOADS_NOTICE}" if settings.demo_uploads_enabled else notice)
     if settings.app_password:
         _password_gate(st, settings.app_password)
 
-    if client is None and "_doc_agent_client" not in st.session_state:
+    if client is None and st.session_state.get("_doc_agent_client_settings") != settings:
+        # First view, or the settings changed while this page was open: a client keeps the
+        # settings it was built with, so an old one would enforce rules that no longer apply.
+        # Its replacement does not know the open conversation, so that is closed as well.
+        for key in ("_doc_agent_client", "active_thread_id", "chat_messages", "demo_thread_ids"):
+            st.session_state.pop(key, None)
         try:
             st.session_state["_doc_agent_client"] = create_client(
-                unlocked=bool(st.session_state.get("_doc_agent_unlocked"))
+                settings=settings,
+                unlocked=bool(st.session_state.get("_doc_agent_unlocked")),
             )
+            st.session_state["_doc_agent_client_settings"] = settings
         except UIClientError as error:
             st.error(
                 f"Could not connect to the document service: {error} "
@@ -441,13 +449,17 @@ def main(client: Client | None = None) -> None:
         except UIClientError as error:
             st.error(str(error))
             providers = []
-        if providers and demo:
+        if providers and demo and not settings.demo_model_switch_enabled:
             selected_provider = providers[0]["provider"]
             st.caption(f"{selected_provider} / {providers[0]['model'] or 'default'}")
         elif providers:
+            names = [item["provider"] for item in providers]
+            # In the demo, the owner's provider is the default.
+            owned = demo and settings.llm_provider in names
             selected_provider = st.selectbox(
                 "Chat provider",
-                options=[item["provider"] for item in providers],
+                options=names,
+                index=names.index(settings.llm_provider) if owned else 0,
                 format_func=lambda name: next(
                     f"{item['provider']} / {item['model'] or 'default'}"
                     for item in providers
