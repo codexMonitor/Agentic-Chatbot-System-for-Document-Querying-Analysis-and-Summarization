@@ -15,7 +15,7 @@ from doc_agent.nodes._language import (
 )
 from doc_agent.nodes._utils import LLM_UNAVAILABLE, SUMMARIZE_TIMEOUT, guard_llm_errors, reply
 from doc_agent.prompts import SUMMARIZE_CHUNK, SUMMARIZE_REDUCE
-from doc_agent.services.base import Chunk, LLMService, VectorStore
+from doc_agent.services.base import Chunk, LLMService, SummaryBudget, VectorStore
 from doc_agent.services.errors import (
     LLMError,
     ProviderAccessError,
@@ -81,6 +81,7 @@ def make_summarize(
     sample_ratio: float = 1.0,
     skip_references: bool = False,
     retry_pause_s: float = 20.0,
+    budget: SummaryBudget | None = None,
 ) -> Callable[[AgentState], dict[str, Any]]:
     """Create a node that summarizes eligible chunks and reduces their partial summaries."""
     if workers < 1:
@@ -174,6 +175,10 @@ def make_summarize(
                 recovered_chunks=0,
                 failed_merges=0,
             )
+        refusal = budget.start_summary() if budget is not None else None
+        if refusal:
+            # run_guarded fills in the zero summary counts.
+            return reply(refusal, context=[], sources=[])
         step = max(1, len(summary_chunks) // 5)
         sample = " ".join(chunk.text[:500] for chunk in summary_chunks[::step])
         instruction["text"] = summary_instruction(detect_document_language(sample))

@@ -6,6 +6,7 @@ from typing import TypeVar
 from doc_agent.config import Settings
 from doc_agent.services.base import Embedder, LLMService, VectorStore
 from doc_agent.services.embeddings import EMBEDDERS
+from doc_agent.services.limits import UsageLimiter
 from doc_agent.services.llm import LLM_PROVIDERS
 from doc_agent.services.vectorstore import (
     ChromaVectorStore,
@@ -22,6 +23,8 @@ class Services:
 
     llm: LLMService
     store: VectorStore
+    # Set only in demo mode.
+    limiter: UsageLimiter | None = None
 
 
 def _lookup(registry: dict[str, T], name: str, kind: str) -> T:
@@ -93,4 +96,8 @@ def _make_store(settings: Settings) -> VectorStore:
 
 def build_services(settings: Settings) -> Services:
     """Construct the LLM and vector store selected by the settings."""
-    return Services(llm=_make_llm(settings), store=_make_store(settings))
+    return Services(
+        llm=_make_llm(settings),
+        store=_make_store(settings),
+        limiter=UsageLimiter(settings) if settings.demo_mode else None,
+    )

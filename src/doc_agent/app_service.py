@@ -1,4 +1,6 @@
+import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -12,19 +14,31 @@ from doc_agent.services.container import (
     Services,
     _make_llm,
     available_chat_providers,
+    build_services,
     select_chat_settings,
 )
 from doc_agent.services.errors import (
+    DemoModeError,
     DocumentTooLargeError,
     ProviderAccessError,
     ProviderRequestError,
     UnsupportedDocumentTypeError,
+    UsageLimitError,
     ensure_request_deadline,
     request_deadline,
 )
 from doc_agent.services.ingestion import LOADERS, ingest_file, unsupported_type_message
 from doc_agent.services.pricing import attach_costs
 from doc_agent.services.usage import SUMMARY_COUNTS, UsageTracker, add_summary_counts
+
+DEMO_READ_ONLY = "Uploading and deleting documents is turned off in this public demo."
+DEMO_NOT_READY = "The demo is not ready yet: its sample documents have not been loaded."
+DEMO_SESSION_ONLY = (
+    "The public demo shows each visitor only their own conversations. "
+    "Please start a new conversation."
+)
+# The demo's documents never change while it runs, so a page view need not query the store.
+_DEMO_DOCUMENTS_TTL_S = 60.0
 
 
 class _DeadlineAwareLLM:
@@ -51,9 +65,30 @@ class DocAgentApp:
             raise ValueError("chat and summarize timeouts must be positive")
         self._services = services
         self._settings = settings
+        if settings.demo_mode and services.limiter is None:
+            raise ValueError("demo mode needs services built with a usage limiter")
+        self._limiter = services.limiter if settings.demo_mode else None
+        self._demo_lock = threading.Lock()
+        self._thread_owners: dict[str, str] = {}
+        self._demo_documents: list[str] = []
+        self._demo_documents_until = 0.0
         self._graph = build_graph(
-            Services(llm=_DeadlineAwareLLM(services.llm), store=services.store), settings
+            replace(services, llm=_DeadlineAwareLLM(services.llm), limiter=self._limiter),
+            settings,
         )
+
+    def _owns_thread(self, thread_id: str, session_id: str | None) -> bool:
+        with self._demo_lock:
+            return session_id is not None and self._thread_owners.get(thread_id) == session_id
+
+    def _claim_thread(self, thread_id: str, session_id: str) -> None:
+        """Tie a new thread to a session; threads saved before a restart cannot be claimed."""
+        with self._demo_lock:
+            owner = self._thread_owners.get(thread_id)
+            if owner is None and self._load_thread(thread_id) is None:
+                owner = self._thread_owners[thread_id] = session_id
+            if owner != session_id:
+                raise DemoModeError(DEMO_SESSION_ONLY)
 
     @property
     def max_upload_bytes(self) -> int:
@@ -62,6 +97,8 @@ class DocAgentApp:
 
     def upload_document(self, filename: str, content: bytes) -> dict[str, str | int]:
         """Validate, chunk and store an uploaded document."""
+        if self._settings.demo_mode:
+            raise DemoModeError(DEMO_READ_ONLY)
         source = Path(filename.replace("\\", "/")).name
         if not source or source in {".", ".."}:
             raise ValueError("a filename is required")
@@ -91,10 +128,18 @@ class DocAgentApp:
 
     def list_documents(self) -> list[str]:
         """Return the source names currently present in the vector store."""
-        return self._services.store.sources()
+        if not self._settings.demo_mode:
+            return self._services.store.sources()
+        with self._demo_lock:
+            if not self._demo_documents or time.monotonic() >= self._demo_documents_until:
+                self._demo_documents = self._services.store.sources()
+                self._demo_documents_until = time.monotonic() + _DEMO_DOCUMENTS_TTL_S
+            return list(self._demo_documents)
 
     def delete_document(self, source: str) -> int:
         """Remove a source and return the number of deleted chunks."""
+        if self._settings.demo_mode:
+            raise DemoModeError(DEMO_READ_ONLY)
         return self._services.store.delete(source)
 
     def list_providers(self) -> list[dict[str, str]]:
@@ -102,14 +147,37 @@ class DocAgentApp:
         return available_chat_providers(self._settings)
 
     def chat(
-        self, thread_id: str, message: str, provider: str | None = None, model: str | None = None
+        self,
+        thread_id: str,
+        message: str,
+        provider: str | None = None,
+        model: str | None = None,
+        session_id: str | None = None,
     ) -> dict[str, Any]:
-        """Run one graph turn and return its answer, citations and measured usage."""
+        """Run one graph turn and return its answer, citations and measured usage.
+
+        Demo mode requires the visitor's `session_id` and enforces the usage limits.
+        """
         if not thread_id.strip():
             raise ValueError("thread_id must not be empty")
         if not message.strip():
             raise ValueError("message must not be empty")
         selected = select_chat_settings(self._settings, provider, model)
+        if self._limiter is None:
+            return self._run_turn(thread_id, message, selected)
+        if not session_id:
+            raise DemoModeError(DEMO_SESSION_ONLY)
+        if len(message) > self._settings.max_question_chars:
+            raise UsageLimitError(
+                f"Please keep questions under {self._settings.max_question_chars} characters."
+            )
+        if not self.list_documents():
+            raise DemoModeError(DEMO_NOT_READY)
+        with self._limiter.request(session_id):
+            self._claim_thread(thread_id, session_id)
+            return self._run_turn(thread_id, message, selected)
+
+    def _run_turn(self, thread_id: str, message: str, selected: Settings) -> dict[str, Any]:
         model_name = (
             selected.anthropic_model if selected.llm_provider == "anthropic" else selected.llm_model
         )
@@ -118,7 +186,7 @@ class DocAgentApp:
             self._graph
             if selected == self._settings
             else build_graph(
-                Services(llm=_DeadlineAwareLLM(llm), store=self._services.store),
+                replace(self._services, llm=_DeadlineAwareLLM(llm), limiter=self._limiter),
                 selected,
                 checkpointer=self._graph.checkpointer,
             )
@@ -153,7 +221,9 @@ class DocAgentApp:
         }
 
     def list_threads(self) -> list[dict[str, str | None]]:
-        """List saved conversations, most recently updated first."""
+        """List saved conversations, most recently updated first; never in demo mode."""
+        if self._settings.demo_mode:
+            raise DemoModeError(DEMO_SESSION_ONLY)
         thread_ids = {
             checkpoint.config["configurable"]["thread_id"]
             for checkpoint in self._graph.checkpointer.list(None)
@@ -163,8 +233,16 @@ class DocAgentApp:
         ]
         return sorted(threads, key=lambda thread: thread["updated_at"] or "", reverse=True)
 
-    def get_thread(self, thread_id: str) -> dict[str, Any] | None:
-        """Return a serialized saved conversation, or None when it has no messages."""
+    def get_thread(self, thread_id: str, session_id: str | None = None) -> dict[str, Any] | None:
+        """Return a saved conversation, or None when it has no messages.
+
+        In demo mode a conversation belonging to another session looks like a missing one.
+        """
+        if self._settings.demo_mode and not self._owns_thread(thread_id, session_id):
+            return None
+        return self._load_thread(thread_id)
+
+    def _load_thread(self, thread_id: str) -> dict[str, Any] | None:
         config = {"configurable": {"thread_id": thread_id}}
         snapshot = self._graph.get_state(config)
         messages = snapshot.values.get("messages") or []
@@ -194,9 +272,9 @@ class DocAgentApp:
             "messages": serialized_messages,
         }
 
-    def delete_thread(self, thread_id: str) -> bool:
+    def delete_thread(self, thread_id: str, session_id: str | None = None) -> bool:
         """Delete a saved conversation and report whether it existed."""
-        if self.get_thread(thread_id) is None:
+        if self.get_thread(thread_id, session_id) is None:
             return False
         self._graph.checkpointer.delete_thread(thread_id)
         return True
@@ -206,3 +284,18 @@ class DocAgentApp:
         connection = getattr(self._graph.checkpointer, "conn", None)
         if connection is not None:
             connection.close()
+
+
+# One facade per configuration for the whole process, so the demo limits cover every visitor.
+# Not `st.cache_resource`: any visitor's browser can ask Streamlit to clear its caches, which
+# would reset the limits.
+_shared_apps: dict[Settings, DocAgentApp] = {}
+_shared_apps_lock = threading.Lock()
+
+
+def shared_app(settings: Settings) -> DocAgentApp:
+    """Return the process-wide facade for these settings, building it on first use."""
+    with _shared_apps_lock:
+        if settings not in _shared_apps:
+            _shared_apps[settings] = DocAgentApp(build_services(settings), settings)
+        return _shared_apps[settings]
