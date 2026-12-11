@@ -39,6 +39,7 @@ from doc_agent.ui.app import InProcessClient, create_client
 
 ROOT = Path(__file__).parents[1]
 ENTRY = ROOT / "streamlit_app.py"
+BANNER = "Please don't enter private information. Questions are sent to the Gemini API."
 
 
 class CountingLLM(FakeLLM):
@@ -443,7 +444,13 @@ LIMITS = {
     "MAX_QUESTION_CHARS": 1000,
 }
 
-DEMO_SETTINGS = ("ALLOW_UPLOADS", "MAX_UPLOAD_MB", "MAX_UPLOADED_DOCUMENTS", "SEED_DOCUMENTS")
+DEMO_SETTINGS = (
+    "ALLOW_UPLOADS",
+    "MAX_UPLOAD_MB",
+    "MAX_UPLOADED_DOCUMENTS",
+    "SEED_DOCUMENTS",
+    "BANNER_TEXT",
+)
 
 
 @pytest.fixture
@@ -474,6 +481,8 @@ def test_demo_settings_defaults_overrides_and_documentation(clean_env):
     assert settings.demo_allow_uploads is False
     assert settings.demo_max_upload_mb == settings.demo_max_uploaded_documents == 5
     assert settings.demo_seed_documents == ("2611.13436v1.pdf",)
+    assert settings.demo_banner_text == BANNER
+    assert "DOC_AGENT_DEMO_BANNER_TEXT=\n" in example
     for line in (
         "DOC_AGENT_DEMO_ALLOW_UPLOADS=false",
         "DOC_AGENT_DEMO_MAX_UPLOAD_MB=5",
@@ -538,14 +547,35 @@ def demo_env(clean_env, tmp_path):
 def test_demo_ui_shows_banner_and_no_document_controls(demo_env):
     at = app_test().run()
     assert not at.exception
-    banner = at.warning[0].value
-    for text in ("public demo", "personal or private", "Gemini API", "same pre-loaded", "wrong"):
-        assert text in banner
+    captions = [item.value for item in at.main.caption]
+    assert captions == [BANNER]
+    assert not at.warning
     captions = [item.value for item in at.caption]
     assert DEMO_READ_ONLY in captions and "paper.txt" in captions
     assert [button.label for button in at.button] == ["New conversation"]
     assert not at.get("file_uploader")
     assert not at.chat_input[0].disabled
+    # This text tells the owner that demo mode is on, with or without uploads.
+    assert at.chat_input[0].placeholder == "Ask a question about the sample documents"
+
+
+def test_banner_can_be_reworded_but_not_emptied(demo_env):
+    demo_env.setenv("DOC_AGENT_DEMO_BANNER_TEXT", "  Xin đừng nhập\n thông tin riêng tư. ")
+    assert load_settings().demo_banner_text == "Xin đừng nhập thông tin riêng tư."
+    app = app_service.shared_app(load_settings())
+    at = app_test().run()
+    assert at.main.caption[0].value == "Xin đừng nhập thông tin riêng tư."
+    app.close()
+    demo_env.setenv("DOC_AGENT_DEMO_BANNER_TEXT", " ")
+    assert load_settings().demo_banner_text == BANNER
+
+
+def test_banner_is_absent_outside_demo_mode(demo_env):
+    demo_env.setenv("DOC_AGENT_DEMO_MODE", "false")
+    at = app_test().run()
+    assert not at.exception
+    assert BANNER not in [item.value for item in at.caption]
+    assert at.chat_input[0].placeholder == "Ask a question about your documents"
 
 
 def test_two_browser_sessions_see_only_their_own_threads(demo_env):
@@ -628,10 +658,15 @@ def test_ui_uploads_and_deletes_after_the_password(demo_env):
     store.add("paper.txt", ["Scrum organizes work into sprints."])
     at = app_test().run()
     assert not at.get("file_uploader")
+    # The notice is shown before the password too.
+    notice = f"{BANNER} Uploaded documents are visible to all visitors."
+    assert at.main.caption[0].value == notice
 
     at.text_input[0].set_value("a-password")
     at.button[0].click().run()
     assert at.get("file_uploader")
+    assert at.main.caption[0].value == notice
+    assert at.chat_input[0].placeholder == "Ask a question about the sample documents"
     # The sample document has no delete button.
     assert "Delete" not in [button.label for button in at.button]
 

@@ -37,13 +37,7 @@ SUPPORTED_EXTENSIONS = tuple(sorted(suffix.removeprefix(".") for suffix in LOADE
 
 
 DEMO_UNAVAILABLE = "The demo is temporarily unavailable. Please try again later."
-DEMO_BANNER = """**This is a public demo.**
-
-- Do not enter personal or private information.
-- Your questions are sent to the Gemini API. On its free tier, Google may use the content to improve
-  its products.
-- All visitors share the same pre-loaded sample documents.
-- Usage is limited, and answers may be wrong."""
+DEMO_UPLOADS_NOTICE = "Uploaded documents are visible to all visitors."
 
 
 class Client(Protocol):
@@ -379,7 +373,8 @@ def main(client: Client | None = None) -> None:
 
     demo = settings.demo_mode
     if demo:
-        st.warning(DEMO_BANNER)
+        notice = settings.demo_banner_text
+        st.caption(f"{notice} {DEMO_UPLOADS_NOTICE}" if settings.demo_uploads_enabled else notice)
     if settings.app_password:
         _password_gate(st, settings.app_password)
 

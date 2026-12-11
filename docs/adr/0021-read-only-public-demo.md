@@ -42,7 +42,7 @@ that holds nothing except the demo's public documents.
 | A visitor changes the shared documents | Uploads and deletions refused in the facade | None through the app. |
 | The Supabase secret key leaks from the host | Dedicated project with public documents only; key never sent to the browser | The key has full access to that project. Rotate it and seed again. |
 | Instructions hidden in a question or document | Only vetted documents; the model has no tools | Answers can be wrong or off-topic. |
-| Demo mode is left out of the host's secrets | The secrets example sets it; the README says to check for the banner | The app would then accept uploads without limits. |
+| Demo mode is left out of the host's secrets | The secrets example sets it; the README says how to check that demo mode is on | The app would then accept uploads without limits. |
 
 ## Consequences
 
@@ -72,3 +72,11 @@ Remaining risks: everyone with the password can read, replace and delete all upl
 uploaded document may contain instructions aimed at the model, which could distort answers for other
 visitors. A summary covers the whole store, so uploads raise its cost; only the summaries per day and
 the summary timeout bound that.
+
+## Amendment, 2026-12-11: shorter notice
+
+The Product Owner replaced the long banner, which T5.9 requires, with one short line that asks
+visitors not to enter private information and says that questions go to the Gemini API. When uploads
+are allowed, it adds that uploaded documents are visible to everyone. `DOC_AGENT_DEMO_BANNER_TEXT`
+can reword it. The page no longer says that Google may use free-tier content to improve its products,
+that usage is limited, or that answers may be wrong.

@@ -93,6 +93,7 @@ The complete settings and placeholder values are in [.env.example](.env.example)
 | `DOC_AGENT_DEMO_ALLOW_UPLOADS` | Lets demo visitors who enter the password upload documents; off by default, and ignored without `DOC_AGENT_APP_PASSWORD`. |
 | `DOC_AGENT_DEMO_MAX_UPLOAD_MB`, `DOC_AGENT_DEMO_MAX_UPLOADED_DOCUMENTS` | Demo upload limits: 5 MB per file and 5 uploaded documents. |
 | `DOC_AGENT_DEMO_SEED_DOCUMENTS` | Pre-loaded demo documents that visitors cannot replace or delete, separated by semicolons; default `2611.13436v1.pdf`. |
+| `DOC_AGENT_DEMO_BANNER_TEXT` | Rewords the one-line notice shown to demo visitors; empty uses the default. |
 | `DOC_AGENT_APP_PASSWORD` | Optional UI password; empty leaves the UI open. |
 
 For Supabase, execute the entire [SQL setup](docs/supabase.sql), then set
@@ -183,7 +184,9 @@ use, such as Chroma.
 ### 4. Check it
 
 Go through the [public demo checklist](docs/demo.md#public-demo-checklist) on a phone before sharing
-the link. An app from a public repository is public by default.
+the link. An app from a public repository is public by default. To see that demo mode is on, check
+that the question box says "Ask a question about the **sample** documents"; otherwise it says "your
+documents".
 
 ### Optional: allow uploads
 

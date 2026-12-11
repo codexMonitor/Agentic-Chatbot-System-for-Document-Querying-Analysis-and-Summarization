@@ -15,7 +15,9 @@
 For the hosted demo ([setup](../README.md#hosting)). Uploads are off unless you
 [allow them](../README.md#optional-allow-uploads), so present the preloaded paper. Do this from a phone as well as a computer.
 
-- [ ] The banner is at the top. **If it is missing, demo mode is off: take the app down.**
+- [ ] A one-line privacy notice is under the title.
+- [ ] The question box says "Ask a question about the **sample** documents". **If it says "your
+  documents", demo mode is off: take the app down.**
 - [ ] The sidebar lists only the sample documents, with no upload or delete controls.
 - [ ] If uploads are allowed: the password is asked first; the sample documents have no delete
   button; a small file can be uploaded, asked about and deleted.

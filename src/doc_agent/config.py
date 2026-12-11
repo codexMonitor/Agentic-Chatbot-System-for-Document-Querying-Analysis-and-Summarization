@@ -65,6 +65,10 @@ class Settings:
     demo_max_uploaded_documents: int = 5
     # The documents loaded by scripts/seed_demo.py. Visitors can never replace or delete these.
     demo_seed_documents: tuple[str, ...] = ("2611.13436v1.pdf",)
+    # The notice shown to every demo visitor.
+    demo_banner_text: str = (
+        "Please don't enter private information. Questions are sent to the Gemini API."
+    )
     # Optional UI password; empty leaves the UI open. Hidden from repr.
     app_password: str = field(default="", repr=False)
 
@@ -218,5 +222,8 @@ def load_settings() -> Settings:
         demo_seed_documents=_parse_names(
             "DOC_AGENT_DEMO_SEED_DOCUMENTS", defaults.demo_seed_documents
         ),
+        # An empty value keeps the default, so the notice cannot be switched off by accident.
+        demo_banner_text=" ".join(env.get("DOC_AGENT_DEMO_BANNER_TEXT", "").split())
+        or defaults.demo_banner_text,
         app_password=env.get("DOC_AGENT_APP_PASSWORD", defaults.app_password).strip(),
     )
