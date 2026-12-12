@@ -1,4 +1,4 @@
-"""Entry file for the hosted demo: the existing UI in embedded mode. See README, "Hosting"."""
+"""Entry file for the hosted demo: the existing UI in embedded mode. See docs/hosting.md."""
 
 import os
 import sys

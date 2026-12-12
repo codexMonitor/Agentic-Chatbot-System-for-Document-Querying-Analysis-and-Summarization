@@ -42,7 +42,7 @@ that holds nothing except the demo's public documents.
 | A visitor changes the shared documents | Uploads and deletions refused in the facade | None through the app. |
 | The Supabase secret key leaks from the host | Dedicated project with public documents only; key never sent to the browser | The key has full access to that project. Rotate it and seed again. |
 | Instructions hidden in a question or document | Only vetted documents; the model has no tools | Answers can be wrong or off-topic. |
-| Demo mode is left out of the host's secrets | The secrets example sets it; the README says how to check that demo mode is on | The app would then accept uploads without limits. |
+| Demo mode is left out of the host's secrets | The secrets example sets it; the [hosting guide](../hosting.md#4-check-it) says how to check that demo mode is on | The app would then accept uploads without limits. |
 
 ## Consequences
 
