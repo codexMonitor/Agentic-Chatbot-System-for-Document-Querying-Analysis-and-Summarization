@@ -365,6 +365,10 @@ for the full reproduction settings and metric caveats. Optional `--judge` evalua
 For offline report charts, install `pip install -e ".[figures]"` and run
 `python scripts\make_figures.py`. The figures and their input provenance are written to
 `docs\figures`; missing baseline metrics remain unavailable.
+`python scripts\make_llm_comparison_figure.py` draws the Gemini vs Claude comparison
+(cost, calls, tokens, key facts) from the four saved `eval\results\llm-*.json` files into
+`docs\figures\fig-llm-comparison.png`, with its sources next to it; it stops with the name of
+any missing field instead of guessing.
 
 ## Running the LLM comparison
 

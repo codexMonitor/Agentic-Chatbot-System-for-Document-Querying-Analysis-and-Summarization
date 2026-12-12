@@ -77,6 +77,7 @@ cost, latency, or citation values: label them unavailable when the provider or s
 | `fig-eval-baseline-vs-final.png` | Run `python scripts\make_figures.py` offline after installing the `figures` extra; compare rates from the saved baseline and final JSON, with unavailable rates marked `n/a`. |
 | `fig-latency-per-node.png` | The same command plots recorded per-node **means** in milliseconds, not medians. |
 | `fig-cost-study.png` | The same command plots actual calls and estimated LLM-only costs; consult [experiments.md](experiments.md) for tokens, quality ratings and experiment context. |
+| `fig-llm-comparison.png` | Run `python scripts\make_llm_comparison_figure.py` offline (same `figures` extra); it plots cost, calls, tokens and key facts from the four `eval\results\llm-*.json` files and omits latency (free tier vs paid account). Inputs and command: [fig-llm-comparison-sources.md](figures/fig-llm-comparison-sources.md). |
 | `language-pinning.png` | Show the recorded language-drift comparison in [experiments.md](experiments.md), or compare the saved before/after answers listed below; identify the language in each. |
 | `sprint-timeline.png` | If the supervisor requests it, build a timeline from the dated [sprint notes](sprints/) and label missing dates or unrecorded ceremonies instead of inventing a burndown. |
 
