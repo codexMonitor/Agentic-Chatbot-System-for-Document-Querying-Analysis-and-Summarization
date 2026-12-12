@@ -12,8 +12,8 @@
 
 ## Public demo checklist
 
-For the hosted demo ([setup](../README.md#hosting)). Uploads are off unless you
-[allow them](../README.md#optional-allow-uploads), so present the preloaded paper. Do this from a phone as well as a computer.
+For the hosted demo ([setup](hosting.md)). Uploads are off unless you
+[allow them](hosting.md#optional-allow-uploads), so present the preloaded paper. Do this from a phone as well as a computer.
 
 - [ ] A short privacy notice under the title names the Anthropic and Gemini APIs.
 - [ ] The question box says "Ask a question about the **sample** documents". **If it says "your
@@ -24,7 +24,7 @@ For the hosted demo ([setup](../README.md#hosting)). Uploads are off unless you
 - [ ] If `DOC_AGENT_DEMO_SEED_DOCUMENTS` is set to `""`: every document has a delete button,
   including the sample paper. Deleting the last one shows a prompt to upload a document.
 - [ ] The sidebar shows `anthropic / claude-haiku-5-5` under Model, with no way to change it. (Or the
-  Gemini model, if you [configured that](../README.md#optional-change-the-model).)
+  Gemini model, if you [configured that](hosting.md#optional-change-the-model).)
 - [ ] If `DOC_AGENT_DEMO_ALLOW_MODEL_SWITCH` is `"true"`: instead, after the password, a selector
   under Model starts on Claude and also offers `gemini / gemini-3.5-flash-lite`. Ask one question
   with each; the line under each answer names its model.
@@ -35,7 +35,7 @@ For the hosted demo ([setup](../README.md#hosting)). Uploads are off unless you
 - [ ] **LangSmith tracing is off** (`LANGSMITH_TRACING = "false"` in Secrets) before the URL is shared.
   While it is on, questions, retrieved passages and the text of uploaded documents are sent to
   LangSmith, and API keys are the only thing masked. If you are the only user and
-  [turned it on](../README.md#optional-trace-with-langsmith) (`LANGSMITH_TRACING = "true"`,
+  [turned it on](hosting.md#optional-trace-with-langsmith) (`LANGSMITH_TRACING = "true"`,
   `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT = "doc-agent"`, plus `LANGSMITH_ENDPOINT` if your account
   needs one), a question appears in the `doc-agent` project.
 - [ ] A summary works. Each one uses part of the daily allowance, so try only one.

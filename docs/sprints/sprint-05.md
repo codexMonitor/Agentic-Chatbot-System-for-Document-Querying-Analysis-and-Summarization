@@ -35,7 +35,7 @@ Other Phase 5 tasks are outside this work.
   the two summaries awaits the human.
 - T5.9: Prepare a read-only public demo instead of the shared upload space in the spec
   ([ADR-0021](../adr/0021-read-only-public-demo.md)): entry file, demo mode, usage limits, seeding
-  script, optional password and [hosting steps](../../README.md#hosting). Hosting awaits the human.
+  script, optional password and [hosting steps](../hosting.md). Hosting awaits the human.
 - Type checking: `mypy --ignore-missing-imports src\doc_agent` reported 28 errors in eight
   files, including provider SDK type mismatches and existing application typing issues.
   A permanent checker configuration was not added because resolving them requires broader work.

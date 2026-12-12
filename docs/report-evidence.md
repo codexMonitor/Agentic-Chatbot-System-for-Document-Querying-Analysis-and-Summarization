@@ -137,6 +137,8 @@ directory remains in the temporary directory until the human removes it.
 | Agent graph and Studio | [graph.mmd](graph.mmd), [ADR-0011](adr/0011-langsmith-tracing-and-studio.md), [langgraph.json](../langgraph.json) |
 | Baseline/final results and latency | [results.md](results.md), [baseline.json](../eval/results/baseline.json), [final.json](../eval/results/final.json) |
 | Cost study and quality | [experiments.md](experiments.md), [cost-study runbook](cost-study-runbook.md), [pricing.md](pricing.md) |
+| Evaluation and LLM comparison | [evaluation.md](evaluation.md), [llm-comparison.md](llm-comparison.md), [ADR-0020](adr/0020-llm-comparison-method.md) |
+| Configuration and hosted demo | [configuration.md](configuration.md), [hosting.md](hosting.md), [ADR-0021](adr/0021-read-only-public-demo.md) |
 | Language pinning and recorded comparison | [experiments.md](experiments.md), [final-run1-language-drift.json](../eval/results/final-run1-language-drift.json), [after-language-fix.json](../eval/results/after-language-fix.json), [language tests](../tests/test_language_pin.py) |
 | Scrum process | [sprint notes](sprints/), [ADR index](adr/README.md), [Scrum adaptation ADR](adr/0003-scrum-adaptation.md), repository pull-request history |
 
